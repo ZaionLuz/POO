@@ -90,3 +90,60 @@ Aplicar conceitos de Programação Orientada a Objetos na prática através de u
 👨‍💻 Conclusão
 
 O sistema simula uma partida de basquete completa utilizando estruturas de POO, com validações reais de regras do jogo, organização modular e possibilidade de extensão para futuras melhorias como campeonatos, rankings e substituições.
+
+# UML do projeto - Sistema de Gestão e Simulação de Partidas de Basquete
+#
+# class Jogador:
+#   - nome: str
+#   - numero: int
+#   - pontos: int
+#   + marcar_pontos(qtd: int)
+#   + get_nome(): str
+#   + get_numero(): int
+#   + get_pontos(): int
+#
+# class Armador:
+#   - assistencias: int
+#   + registrar_assistencia(qtd: int)
+#   + get_assistencias(): int
+#
+# class Ala:
+#   - rebotes: int
+#   + registrar_rebote(qtd: int)
+#   + get_rebotes(): int
+#
+# class Pivo:
+#   - rebotes: int
+#   - tocos: int
+#   + registrar_rebote(qtd: int)
+#   + registrar_toco(qtd: int)
+#   + get_rebotes(): int
+#   + get_tocos(): int
+#
+# class Tecnico:
+#   - nome: str
+#   - registro: str
+#   - jogadores: list
+#   + adicionar_jogador(jogador)
+#   + listar_jogadores(): list
+#
+# class Partida:
+#   - placar_a: int
+#   - placar_b: int
+#   + simular()
+#   + _resultado_final()
+#
+# HERANÇA:
+# Jogador -> Armador
+# Jogador -> Ala
+# Jogador -> Pivo
+#
+# COMPOSIÇÃO:
+# Tecnico 1 --> * Jogador
+#
+# ASSOCIAÇÃO:
+# Partida --> Tecnico
+
+## UML do Projeto
+
+![UML](uml.png)
