@@ -9,8 +9,16 @@ class Partida:
         self.placar_a = 0
         self.placar_b = 0
 
+    def iniciar(self):
+        # valida os dois times antes de começar
+        self.time_a.validar_time()
+        self.time_b.validar_time()
+
+        print("\n🏀 Partida iniciada!")
+        self.simular()
+
     def simular(self):
-        print("\n🏀 INICIANDO PARTIDA 4 QUARTOS NBA STYLE\n")
+        print("\n🏀 INICIANDO PARTIDA (4 QUARTOS)\n")
 
         for q in range(1, 5):
             print(f"\n🔥 QUARTO {q}")
@@ -28,7 +36,7 @@ class Partida:
         pontos_a = 0
         pontos_b = 0
 
-        for _ in range(20):  # 🔥 mais posses = mais pontos reais
+        for _ in range(20):  # posses por quarto
             pontos_a += self._acao(self.time_a)
             pontos_b += self._acao(self.time_b)
 
@@ -46,12 +54,12 @@ class Partida:
         )[0]
 
         if acao == "ponto2":
-            pontos = random.randint(2, 3)  # leve variação realista
+            pontos = random.randint(2, 3)
             jogador.marcar_pontos(pontos)
             return pontos
 
         elif acao == "ponto3":
-            pontos = random.randint(3, 5)  # arremesso quente 🔥
+            pontos = 3
             jogador.marcar_pontos(pontos)
             return pontos
 
@@ -65,15 +73,14 @@ class Partida:
 
     def _resultado_final(self):
         print("\n📊 PLACAR FINAL")
-
         print(f"Time A: {self.placar_a}")
         print(f"Time B: {self.placar_b}")
 
         if self.placar_a > self.placar_b:
-            print("🏆 Lendas venceram!")
+            print("🏆 Time A venceu!")
         elif self.placar_b > self.placar_a:
-            print("🏆 Nova geração venceu!")
+            print("🏆 Time B venceu!")
         else:
-            print("⚖️ Empate insano!")
+            print("⚖️ Empate!")
 
         print("\n⭐ FIM DE JOGO")
