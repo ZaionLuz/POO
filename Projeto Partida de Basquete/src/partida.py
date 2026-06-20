@@ -10,7 +10,7 @@ class Partida:
         self.placar_b = 0
 
     def iniciar(self):
-        # valida os dois times antes de começar
+        # Valida os times antes de começar
         self.time_a.validar_time()
         self.time_b.validar_time()
 
@@ -28,7 +28,10 @@ class Partida:
             self.placar_a += pontos_a
             self.placar_b += pontos_b
 
-            print(f"Q{q}: Time A {pontos_a} x {pontos_b} Time B")
+            print(
+                f"Q{q}: "
+                f"{self.time_a.get_nome()} {pontos_a} x {pontos_b} {self.time_b.get_nome()}"
+            )
 
         self._resultado_final()
 
@@ -36,25 +39,28 @@ class Partida:
         pontos_a = 0
         pontos_b = 0
 
-        for _ in range(20):  # posses por quarto
+        # Mais posses para gerar placares realistas
+        for _ in range(20):
             pontos_a += self._acao(self.time_a)
             pontos_b += self._acao(self.time_b)
 
         return pontos_a, pontos_b
 
     def _acao(self, tecnico):
-        if not tecnico.listar_jogadores():
+        jogadores = tecnico.listar_jogadores()
+
+        if not jogadores:
             return 0
 
-        jogador = random.choice(tecnico.listar_jogadores())
+        jogador = random.choice(jogadores)
 
         acao = random.choices(
             ["ponto2", "ponto3", "assist", "rebote"],
-            weights=[45, 25, 15, 15]
+            weights=[50, 25, 15, 10]
         )[0]
 
         if acao == "ponto2":
-            pontos = random.randint(2, 3)
+            pontos = 2
             jogador.marcar_pontos(pontos)
             return pontos
 
@@ -73,14 +79,37 @@ class Partida:
 
     def _resultado_final(self):
         print("\n📊 PLACAR FINAL")
-        print(f"Time A: {self.placar_a}")
-        print(f"Time B: {self.placar_b}")
+        print(f"{self.time_a.get_nome()}: {self.placar_a}")
+        print(f"{self.time_b.get_nome()}: {self.placar_b}")
 
         if self.placar_a > self.placar_b:
-            print("🏆 Time A venceu!")
+            print(f"\n🏆 {self.time_a.get_nome()} venceu!")
         elif self.placar_b > self.placar_a:
-            print("🏆 Time B venceu!")
+            print(f"\n🏆 {self.time_b.get_nome()} venceu!")
         else:
-            print("⚖️ Empate!")
+            print("\n⚖️ Empate!")
+
+        # MVP
+        todos = (
+            self.time_a.listar_jogadores()
+            + self.time_b.listar_jogadores()
+        )
+
+        mvp = max(todos, key=lambda jogador: jogador.get_pontos())
+
+        print(
+            f"\n🏅 MVP DA PARTIDA: "
+            f"{mvp.get_nome()} ({mvp.get_pontos()} pontos)"
+        )
+
+        print("\n📈 ESTATÍSTICAS DOS JOGADORES\n")
+
+        for jogador in self.time_a.listar_jogadores():
+            print(jogador.estatisticas())
+            print("-" * 30)
+
+        for jogador in self.time_b.listar_jogadores():
+            print(jogador.estatisticas())
+            print("-" * 30)
 
         print("\n⭐ FIM DE JOGO")

@@ -146,4 +146,4 @@ O sistema simula uma partida de basquete completa utilizando estruturas de POO, 
 
 ## UML do Projeto
 
-![UML](uml.png)
+![UML](UML.png)

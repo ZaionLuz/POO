@@ -1,4 +1,4 @@
-from jogador import Jogador
+from src.jogador import Jogador
 
 
 class Ala(Jogador):

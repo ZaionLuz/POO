@@ -1,3 +1,5 @@
+from src.jogador import Jogador
+
 class Tecnico:
     def __init__(self, nome):
         self.__nome = nome
