@@ -120,14 +120,13 @@ class BasketballTUI(App):
     .stat-value {
         text-align: center;
         text-style: bold;
-        font-size: 24;
         color: $primary;
     }
 
     .stat-label {
         text-align: center;
         color: $text-muted;
-        text-style: uppercase;
+        text-style: bold;
     }
 
     .player-row {
