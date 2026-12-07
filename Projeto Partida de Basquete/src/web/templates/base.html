@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Basketball Simulator Pro{% endblock %}</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#E67E22',
+                        secondary: '#2C3E50',
+                        accent: '#F39C12',
+                        darkbg: '#1A1A2E',
+                        darkcard: '#16213E',
+                        darkpanel: '#0F0F23',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Chart.js para gráficos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- Alpine.js para interatividade -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.3/dist/cdn.min.js"></script>
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            font-family: 'Inter', sans-serif;
+        }
+        h1, h2, h3, h4, h5, h6 {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        .bg-darkbg { background-color: #1A1A2E; }
+        .bg-darkcard { background-color: #16213E; }
+        .bg-darkpanel { background-color: #0F0F23; }
+        .text-primary { color: #E67E22; }
+        .bg-primary { background-color: #E67E22; }
+        .border-primary { border-color: #E67E22; }
+        .hover\:bg-primary\/80:hover { background-color: #E67E22CC; }
+
+        /* Scrollbar customizada */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0F0F23; }
+        ::-webkit-scrollbar-thumb { background: #2C3E50; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #E67E22; }
+
+        /* Animações */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out; }
+
+        @keyframes pulse-glow { 0%, 100% { box-shadow: 0 0 5px #E67E22; } 50% { box-shadow: 0 0 20px #E67E22, 0 0 30px #E67E22; } }
+        .pulse-glow { animation: pulse-glow 2s infinite; }
+
+        /* Court canvas */
+        #shot-chart-canvas { max-width: 100%; height: auto; }
+
+        /* Table styles */
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th { background: #2C3E50; color: #E67E22; font-weight: 600; padding: 12px; text-align: left; }
+        .data-table td { padding: 10px 12px; border-bottom: 1px solid #2C3E50; }
+        .data-table tr:hover td { background: #1F3A5F; }
+        .data-table tr.win td { background: rgba(39, 174, 96, 0.1); }
+        .data-table tr.loss td { background: rgba(231, 76, 60, 0.1); }
+
+        /* Stat cards */
+        .stat-card { transition: transform 0.2s, box-shadow 0.2s; }
+        .stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(230, 126, 34, 0.2); }
+
+        /* Modal */
+        .modal-overlay { background: rgba(0,0,0,0.8); backdrop-filter: blur(4px); }
+        .modal-content { background: #16213E; border: 1px solid #2C3E50; }
+
+        /* Toast */
+        .toast { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    </style>
+
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-darkbg text-gray-100 min-h-screen" x-data="{ darkMode: true, sidebarOpen: false }">
+    <!-- Navbar -->
+    <nav class="bg-darkcard border-b border-gray-800 sticky top-0 z-50" x-data="{ mobileMenuOpen: false }">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Logo -->
+                <div class="flex items-center">
+                    <a href="/" class="flex items-center space-x-2">
+                        <i class="fas fa-basketball-ball text-2xl text-primary"></i>
+                        <span class="font-bold text-xl text-white hidden sm:block">Basketball Simulator Pro</span>
+                    </a>
+                </div>
+
+                <!-- Desktop Navigation -->
+                <div class="hidden md:flex items-center space-x-1">
+                    <a href="/" class="nav-link px-4 py-2 rounded-lg">Dashboard</a>
+                    <a href="/games" class="nav-link px-4 py-2 rounded-lg">Jogos</a>
+                    <a href="/teams" class="nav-link px-4 py-2 rounded-lg">Times</a>
+                    <a href="/players" class="nav-link px-4 py-2 rounded-lg">Jogadores</a>
+                    <a href="/league" class="nav-link px-4 py-2 rounded-lg">Liga</a>
+                    <a href="/simulation" class="nav-link px-4 py-2 rounded-lg">Simular</a>
+                    <a href="/replays" class="nav-link px-4 py-2 rounded-lg">Replays</a>
+                </div>
+
+                <!-- Actions -->
+                <div class="flex items-center space-x-3">
+                    <button @click="darkMode = !darkMode" class="p-2 rounded-lg hover:bg-gray-700 transition-colors" title="Alternar tema">
+                        <i class="fas" :class="darkMode ? 'fa-sun' : 'fa-moon'"></i>
+                    </button>
+                    <a href="/simulation" class="btn-primary px-4 py-2 rounded-lg text-sm font-medium hidden sm:block">
+                        <i class="fas fa-play mr-2"></i>Novo Jogo
+                    </a>
+                    <!-- Mobile menu button -->
+                    <button @click="mobileMenuOpen = !mobileMenuOpen" class="md:hidden p-2 rounded-lg hover:bg-gray-700">
+                        <i class="fas" :class="mobileMenuOpen ? 'fa-times' : 'fa-bars'"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mobile Navigation -->
+            <div x-show="mobileMenuOpen" x-transition class="md:hidden py-4 border-t border-gray-800">
+                <a href="/" class="nav-link block px-4 py-2 rounded-lg">Dashboard</a>
+                <a href="/games" class="nav-link block px-4 py-2 rounded-lg">Jogos</a>
+                <a href="/teams" class="nav-link block px-4 py-2 rounded-lg">Times</a>
+                <a href="/players" class="nav-link block px-4 py-2 rounded-lg">Jogadores</a>
+                <a href="/league" class="nav-link block px-4 py-2 rounded-lg">Liga</a>
+                <a href="/simulation" class="nav-link block px-4 py-2 rounded-lg">Simular</a>
+                <a href="/replays" class="nav-link block px-4 py-2 rounded-lg">Replays</a>
+                <a href="/settings" class="nav-link block px-4 py-2 rounded-lg">Configurações</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col space-y-2" x-data="toastManager()"></div>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-darkcard border-t border-gray-800 mt-12">
+        <div class="max-w-7xl mx-auto px-4 py-6">
+            <div class="flex flex-col md:flex-row items-center justify-between space-y-4 md:space-y-0">
+                <div class="flex items-center space-x-2 text-gray-400 text-sm">
+                    <i class="fas fa-basketball-ball text-primary"></i>
+                    <span>Basketball Simulator Pro v2.0</span>
+                </div>
+                <div class="flex items-center space-x-6 text-gray-500 text-sm">
+                    <a href="#" class="hover:text-primary transition-colors">GitHub</a>
+                    <a href="#" class="hover:text-primary transition-colors">Documentação</a>
+                    <a href="#" class="hover:text-primary transition-colors">Discord</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Alpine.js Components -->
+    <script>
+        // Toast Manager
+        function toastManager() {
+            return {
+                toasts: [],
+                add(message, type = 'info', duration = 5000) {
+                    const id = Date.now();
+                    this.toasts.push({ id, message, type });
+                    setTimeout(() => this.remove(id), duration);
+                },
+                remove(id) {
+                    this.toasts = this.toasts.filter(t => t.id !== id);
+                }
+            }
+        }
+
+        // Global toast function
+        window.showToast = function(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (container && container._x_dataStack) {
+                container._x_dataStack[0].add(message, type);
+            }
+        }
+
+        // Format numbers
+        window.formatNumber = function(num) {
+            if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+            return num;
+        }
+    </script>
+
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

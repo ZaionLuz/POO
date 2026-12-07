@@ -1,0 +1,379 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Editar' if player else 'Novo' }} Jogador - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="playerForm()" x-init="loadData()">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 animate-fade-in">
+        <div>
+            <h1 class="text-3xl font-bold text-white">{{ 'Editar' if player else 'Novo' }} Jogador</h1>
+            <p class="text-gray-400 mt-1">{{ 'Modifique as informações do jogador' if player else 'Crie um novo atleta para a liga' }}</p>
+        </div>
+        <a href="/players" class="btn-secondary px-4 py-2 rounded-lg mt-4 sm:mt-0">
+            <i class="fas fa-arrow-left mr-2"></i>Voltar
+        </a>
+    </div>
+
+    <div class="max-w-4xl mx-auto">
+        <form @submit.prevent="submitForm" class="bg-darkcard rounded-xl border border-gray-700 p-6 space-y-6">
+            <!-- Basic Info -->
+            <div>
+                <h3 class="text-lg font-semibold text-primary mb-4 flex items-center">
+                    <i class="fas fa-user mr-2"></i>Informações Pessoais
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Nome</label>
+                        <input type="text" x-model="form.first_name" class="input-field w-full" placeholder="LeBron" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Sobrenome</label>
+                        <input type="text" x-model="form.last_name" class="input-field w-full" placeholder="James" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Número</label>
+                        <input type="number" x-model.number="form.jersey_number" min="0" max="99" class="input-field w-full" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Posição</label>
+                        <select x-model="form.position" class="input-field w-full" required>
+                            <option value="PG">Armador (PG)</option>
+                            <option value="SG">Ala-Armador (SG)</option>
+                            <option value="SF">Ala (SF)</option>
+                            <option value="PF">Ala-Pivô (PF)</option>
+                            <option value="C">Pivô (C)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Idade</label>
+                        <input type="number" x-model.number="form.age" min="18" max="45" class="input-field w-full" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Altura (cm)</label>
+                        <input type="number" x-model.number="form.height" min="160" max="230" class="input-field w-full" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Peso (kg)</label>
+                        <input type="number" x-model.number="form.weight" min="60" max="150" class="input-field w-full" required>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-sm text-gray-400 mb-1">Time</label>
+                        <select x-model="form.team_id" class="input-field w-full">
+                            <option value="">Free Agent</option>
+                            <template x-for="team in teams" :key="team.id">
+                                <option :value="team.id">{{ team.abbreviation }} - {{ team.name }}</option>
+                            </template>
+                        </select>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-sm text-gray-400 mb-1">Nacionalidade</label>
+                        <input type="text" x-model="form.nationality" class="input-field w-full" placeholder="USA">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contract -->
+            <div>
+                <h3 class="text-lg font-semibold text-primary mb-4 flex items-center">
+                    <i class="fas fa-file-contract mr-2"></i>Contrato
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Anos de Contrato</label>
+                        <input type="number" x-model.number="form.contract_years" min="0" max="5" class="input-field w-full">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Salário Anual ($)</label>
+                        <input type="number" x-model.number="form.annual_salary" min="0" step="100000" class="input-field w-full">
+                    </div>
+                    <div class="flex items-end">
+                        <div class="w-full">
+                            <label class="block text-sm text-gray-400 mb-1">Valor Total</label>
+                            <div class="bg-darkpanel rounded-lg p-3 text-center text-lg font-bold text-green-400" x-text="'$' + ((form.annual_salary || 0) * (form.contract_years || 0) / 1000000).toFixed(1) + 'M'"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Attributes - Offensive -->
+            <div>
+                <h3 class="text-lg font-semibold text-primary mb-4 flex items-center">
+                    <i class="fas fa-basketball-ball mr-2"></i>Atributos Ofensivos
+                </h3>
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <template x-for="attr in offensiveAttrs" :key="attr.key">
+                        <div>
+                            <label class="block text-sm text-gray-400 mb-1" x-text="attr.label"></label>
+                            <div class="flex items-center space-x-2">
+                                <input type="range" :id="attr.key" x-model.number="form[attr.key]" min="0" max="100" step="1" class="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-primary">
+                                <output class="w-12 text-right font-bold text-primary" x-text="form[attr.key]"></output>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Attributes - Defensive -->
+            <div>
+                <h3 class="text-lg font-semibold text-red-400 mb-4 flex items-center">
+                    <i class="fas fa-shield-alt mr-2"></i>Atributos Defensivos
+                </h3>
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <template x-for="attr in defensiveAttrs" :key="attr.key">
+                        <div>
+                            <label class="block text-sm text-gray-400 mb-1" x-text="attr.label"></label>
+                            <div class="flex items-center space-x-2">
+                                <input type="range" :id="attr.key" x-model.number="form[attr.key]" min="0" max="100" step="1" class="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-red-400">
+                                <output class="w-12 text-right font-bold text-red-400" x-text="form[attr.key]"></output>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Attributes - Physical -->
+            <div>
+                <h3 class="text-lg font-semibold text-yellow-400 mb-4 flex items-center">
+                    <i class="fas fa-running mr-2"></i>Atributos Físicos
+                </h3>
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <template x-for="attr in physicalAttrs" :key="attr.key">
+                        <div>
+                            <label class="block text-sm text-gray-400 mb-1" x-text="attr.label"></label>
+                            <div class="flex items-center space-x-2">
+                                <input type="range" :id="attr.key" x-model.number="form[attr.key]" min="0" max="100" step="1" class="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-yellow-400">
+                                <output class="w-12 text-right font-bold text-yellow-400" x-text="form[attr.key]"></output>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Attributes - Mental -->
+            <div>
+                <h3 class="text-lg font-semibold text-purple-400 mb-4 flex items-center">
+                    <i class="fas fa-brain mr-2"></i>Atributos Mentais
+                </h3>
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    <template x-for="attr in mentalAttrs" :key="attr.key">
+                        <div>
+                            <label class="block text-sm text-gray-400 mb-1" x-text="attr.label"></label>
+                            <div class="flex items-center space-x-2">
+                                <input type="range" :id="attr.key" x-model.number="form[attr.key]" min="0" max="100" step="1" class="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-purple-400">
+                                <output class="w-12 text-right font-bold text-purple-400" x-text="form[attr.key]"></output>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Overall Preview -->
+            <div class="bg-darkpanel rounded-lg p-4">
+                <h3 class="text-lg font-semibold mb-4">Overall Calculado: <span class="text-primary text-2xl" x-text="calculateOverall()"></span></h3>
+                <div class="grid grid-cols-5 gap-4 text-sm">
+                    <div class="text-center p-2 bg-gray-700 rounded">
+                        <div class="text-primary font-bold" x-text="getOffensiveRating()"></div>
+                        <div class="text-xs text-gray-400">Ofensivo</div>
+                    </div>
+                    <div class="text-center p-2 bg-gray-700 rounded">
+                        <div class="text-red-400 font-bold" x-text="getDefensiveRating()"></div>
+                        <div class="text-xs text-gray-400">Defensivo</div>
+                    </div>
+                    <div class="text-center p-2 bg-gray-700 rounded">
+                        <div class="text-yellow-400 font-bold" x-text="getPhysicalRating()"></div>
+                        <div class="text-xs text-gray-400">Físico</div>
+                    </div>
+                    <div class="text-center p-2 bg-gray-700 rounded">
+                        <div class="text-purple-400 font-bold" x-text="getMentalRating()"></div>
+                        <div class="text-xs text-gray-400">Mental</div>
+                    </div>
+                    <div class="text-center p-2 bg-gray-700 rounded">
+                        <div class="text-green-400 font-bold" x-text="getAthleticRating()"></div>
+                        <div class="text-xs text-gray-400">Atlético</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Presets -->
+            <div>
+                <h3 class="text-lg font-semibold text-primary mb-4 flex items-center">
+                    <i class="fas fa-magic mr-2"></i>Presets de Arquetipo
+                </h3>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <template x-for="preset in archetypePresets" :key="preset.key">
+                        <button type="button" @click="applyArchetype(preset)" class="p-3 rounded-lg border border-gray-700 hover:border-primary/50 transition-colors text-left">
+                            <div class="font-medium text-white" x-text="preset.name"></div>
+                            <div class="text-xs text-gray-400" x-text="preset.description"></div>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Submit -->
+            <div class="pt-4 border-t border-gray-700 flex flex-col sm:flex-row gap-3 justify-end">
+                <a href="/players" class="btn-secondary px-6 py-2 rounded-lg">Cancelar</a>
+                <button type="submit" class="btn-primary px-6 py-2 rounded-lg" :disabled="submitting">
+                    <i class="fas fa-save mr-2"></i><span x-text="submitting ? 'Salvando...' : ('Atualizar' if player else 'Criar')"></span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function playerForm() {
+    return {
+        player: {{ player | tojson }},
+        teams: {{ teams | tojson }},
+        form: {
+            first_name: '{{ player.first_name if player else "" }}',
+            last_name: '{{ player.last_name if player else "" }}',
+            jersey_number: {{ player.jersey_number if player else 0 }},
+            position: '{{ player.position if player else "PG" }}',
+            age: {{ player.age if player else 22 }},
+            height: {{ player.height if player else 195 }},
+            weight: {{ player.weight if player else 90 }},
+            team_id: {{ player.team_id if player and player.team_id else "" }},
+            nationality: '{{ player.nationality if player else "USA" }}',
+            contract_years: {{ player.contract_years if player else 0 }},
+            annual_salary: {{ player.annual_salary if player else 0 }},
+            // Offensive
+            shooting_2: {{ player.shooting_2 if player else 50 }},
+            shooting_3: {{ player.shooting_3 if player else 50 }},
+            layup: {{ player.layup if player else 50 }},
+            passing: {{ player.passing if player else 50 }},
+            ball_handling: {{ player.ball_handling if player else 50 }},
+            draw_foul: {{ player.draw_foul if player else 50 }},
+            // Defensive
+            perimeter_defense: {{ player.perimeter_defense if player else 50 }},
+            interior_defense: {{ player.interior_defense if player else 50 }},
+            steal: {{ player.steal if player else 50 }},
+            block: {{ player.block if player else 50 }},
+            defensive_rebound: {{ player.defensive_rebound if player else 50 }},
+            // Physical
+            speed: {{ player.speed if player else 50 }},
+            strength: {{ player.strength if player else 50 }},
+            stamina: {{ player.stamina if player else 50 }},
+            vertical: {{ player.vertical if player else 50 }},
+            // Mental
+            basketball_iq: {{ player.basketball_iq if player else 50 }},
+            leadership: {{ player.leadership if player else 50 }},
+            composure: {{ player.composure if player else 50 }},
+        },
+        offensiveAttrs: [
+            { key: 'shooting_2', label: 'Arremesso 2pts' },
+            { key: 'shooting_3', label: 'Arremesso 3pts' },
+            { key: 'layup', label: 'Bandeja' },
+            { key: 'passing', label: 'Passe' },
+            { key: 'ball_handling', label: 'Manejo' },
+            { key: 'draw_foul', label: 'Cavar Falta' },
+        ],
+        defensiveAttrs: [
+            { key: 'perimeter_defense', label: 'Defesa Perímetro' },
+            { key: 'interior_defense', label: 'Defesa Interior' },
+            { key: 'steal', label: 'Roubo' },
+            { key: 'block', label: 'Toco' },
+            { key: 'defensive_rebound', label: 'Reb. Defensivo' },
+        ],
+        physicalAttrs: [
+            { key: 'speed', label: 'Velocidade' },
+            { key: 'strength', label: 'Força' },
+            { key: 'stamina', label: 'Resistência' },
+            { key: 'vertical', label: 'Salto Vertical' },
+        ],
+        mentalAttrs: [
+            { key: 'basketball_iq', label: 'IQ Basquete' },
+            { key: 'leadership', label: 'Liderança' },
+            { key: 'composure', label: 'Compostura' },
+        ],
+        archetypePresets: [
+            { key: 'scorer', name: 'Pontuador', description: 'Foco em arremesso e finalização', attrs: { shooting_2: 85, shooting_3: 80, layup: 80, passing: 60, ball_handling: 70, draw_foul: 75, perimeter_defense: 50, interior_defense: 40, steal: 50, block: 30, defensive_rebound: 45, speed: 70, strength: 60, stamina: 70, vertical: 65, basketball_iq: 70, leadership: 60, composure: 70 }},
+            { key: 'playmaker', name: 'Armador', description: 'Foco em passe e controle de jogo', attrs: { shooting_2: 65, shooting_3: 60, layup: 70, passing: 90, ball_handling: 85, draw_foul: 60, perimeter_defense: 65, interior_defense: 40, steal: 70, block: 25, defensive_rebound: 40, speed: 75, strength: 50, stamina: 75, vertical: 55, basketball_iq: 85, leadership: 80, composure: 80 }},
+            { key: 'defender', name: 'Defensor', description: 'Foco em defesa e roubos', attrs: { shooting_2: 55, shooting_3: 45, layup: 60, passing: 55, ball_handling: 55, draw_foul: 50, perimeter_defense: 90, interior_defense: 80, steal: 85, block: 60, defensive_rebound: 70, speed: 70, strength: 70, stamina: 80, vertical: 60, basketball_iq: 75, leadership: 70, composure: 75 }},
+            { key: 'big_man', name: 'Pivô Tradicional', description: 'Foco no garrafão e rebotes', attrs: { shooting_2: 60, shooting_3: 25, layup: 75, passing: 50, ball_handling: 40, draw_foul: 70, perimeter_defense: 45, interior_defense: 90, steal: 40, block: 85, defensive_rebound: 90, speed: 45, strength: 90, stamina: 65, vertical: 60, basketball_iq: 65, leadership: 60, composure: 65 }},
+            { key: 'stretch_big', name: 'Pivô Moderno', description: 'Arremessa de 3 e protege o aro', attrs: { shooting_2: 70, shooting_3: 75, layup: 70, passing: 55, ball_handling: 50, draw_foul: 60, perimeter_defense: 55, interior_defense: 80, steal: 45, block: 80, defensive_rebound: 80, speed: 55, strength: 80, stamina: 70, vertical: 65, basketball_iq: 70, leadership: 60, composure: 70 }},
+            { key: '3d_wing', name: '3-and-D', description: 'Arremesso de 3 e defesa de perímetro', attrs: { shooting_2: 65, shooting_3: 85, layup: 70, passing: 55, ball_handling: 55, draw_foul: 50, perimeter_defense: 85, interior_defense: 50, steal: 70, block: 45, defensive_rebound: 55, speed: 75, strength: 65, stamina: 80, vertical: 70, basketball_iq: 75, leadership: 65, composure: 75 }},
+            { key: 'slasher', name: 'Cortador', description: 'Ataque ao aro e atleticismo', attrs: { shooting_2: 70, shooting_3: 40, layup: 90, passing: 55, ball_handling: 75, draw_foul: 85, perimeter_defense: 55, interior_defense: 50, steal: 60, block: 40, defensive_rebound: 50, speed: 85, strength: 70, stamina: 75, vertical: 85, basketball_iq: 65, leadership: 60, composure: 60 }},
+            { key: 'role_player', name: 'Jogador de Papel', description: 'Equilibrado, faz tudo mediano', attrs: { shooting_2: 65, shooting_3: 65, layup: 65, passing: 65, ball_handling: 65, draw_foul: 60, perimeter_defense: 65, interior_defense: 65, steal: 60, block: 50, defensive_rebound: 65, speed: 65, strength: 65, stamina: 70, vertical: 65, basketball_iq: 70, leadership: 65, composure: 70 }},
+        ],
+        submitting: false,
+
+        calculateOverall() {
+            // Peso por posição
+            const weights = {
+                PG: { off: 0.3, def: 0.15, phy: 0.2, men: 0.25, ath: 0.1 },
+                SG: { off: 0.3, def: 0.15, phy: 0.2, men: 0.2, ath: 0.15 },
+                SF: { off: 0.25, def: 0.2, phy: 0.25, men: 0.15, ath: 0.15 },
+                PF: { off: 0.2, def: 0.25, phy: 0.3, men: 0.1, ath: 0.15 },
+                C: { off: 0.15, def: 0.3, phy: 0.35, men: 0.1, ath: 0.1 },
+            };
+            const pos = this.form.position;
+            const w = weights[pos] || weights.SF;
+
+            const off = this.getOffensiveRating();
+            const def = this.getDefensiveRating();
+            const phy = this.getPhysicalRating();
+            const men = this.getMentalRating();
+            const ath = this.getAthleticRating();
+
+            return Math.round(off * w.off + def * w.def + phy * w.phy + men * w.men + ath * w.ath);
+        },
+
+        getOffensiveRating() {
+            return Math.round((this.form.shooting_2 + this.form.shooting_3 + this.form.layup + this.form.passing + this.form.ball_handling + this.form.draw_foul) / 6);
+        },
+
+        getDefensiveRating() {
+            return Math.round((this.form.perimeter_defense + this.form.interior_defense + this.form.steal + this.form.block + this.form.defensive_rebound) / 5);
+        },
+
+        getPhysicalRating() {
+            return Math.round((this.form.speed + this.form.strength + this.form.stamina + this.form.vertical) / 4);
+        },
+
+        getMentalRating() {
+            return Math.round((this.form.basketball_iq + this.form.leadership + this.form.composure) / 3);
+        },
+
+        getAthleticRating() {
+            return Math.round((this.form.speed + this.form.vertical + this.form.strength) / 3);
+        },
+
+        applyArchetype(preset) {
+            Object.keys(preset.attrs).forEach(key => {
+                this.form[key] = preset.attrs[key];
+            });
+        },
+
+        async submitForm() {
+            this.submitting = true;
+            try {
+                const url = this.player ? `/api/players/${this.player.id}` : '/api/players/';
+                const method = this.player ? 'PUT' : 'POST';
+
+                const res = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.form),
+                });
+
+                if (res.ok) {
+                    showToast(this.player ? 'Jogador atualizado com sucesso!' : 'Jogador criado com sucesso!', 'success');
+                    setTimeout(() => window.location.href = '/players', 1000);
+                } else {
+                    const err = await res.json();
+                    showToast(err.detail || 'Erro ao salvar', 'error');
+                }
+            } catch (e) {
+                showToast('Erro ao salvar jogador', 'error');
+            }
+            this.submitting = false;
+        }
+    }
+}
+</script>
+{% endblock %}

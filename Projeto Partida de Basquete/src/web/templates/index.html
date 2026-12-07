@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="dashboard()" x-init="loadData()">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 animate-fade-in">
+        <div>
+            <h1 class="text-3xl font-bold text-white">Dashboard</h1>
+            <p class="text-gray-400 mt-1">Visão geral da sua liga e simulações</p>
+        </div>
+        <div class="flex space-x-3 mt-4 sm:mt-0">
+            <a href="/simulation" class="btn-primary px-6 py-3 rounded-lg font-medium flex items-center space-x-2">
+                <i class="fas fa-plus"></i>
+                <span>Novo Jogo</span>
+            </a>
+            <a href="/league" class="btn-secondary px-6 py-3 rounded-lg font-medium flex items-center space-x-2">
+                <i class="fas fa-trophy"></i>
+                <span>Modo Liga</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8" x-show="!loading">
+        <div class="stat-card bg-darkcard rounded-xl p-6 border border-gray-700">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-gray-400 text-sm font-medium">Temporada Ativa</p>
+                    <p class="text-3xl font-bold text-white mt-1">{{ season.name if season else 'Nenhuma' }}</p>
+                </div>
+                <div class="bg-primary/20 p-4 rounded-xl">
+                    <i class="fas fa-calendar-alt text-3xl text-primary"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card bg-darkcard rounded-xl p-6 border border-gray-700">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-gray-400 text-sm font-medium">Semana Atual</p>
+                    <p class="text-3xl font-bold text-white mt-1">{{ season.current_week if season else 0 }} / {{ (season.games_per_team // 2) if season else 0 }}</p>
+                </div>
+                <div class="bg-blue-500/20 p-4 rounded-xl">
+                    <i class="fas fa-clock text-3xl text-blue-400"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card bg-darkcard rounded-xl p-6 border border-gray-700">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-gray-400 text-sm font-medium">Times</p>
+                    <p class="text-3xl font-bold text-white mt-1">{{ teams_count }}</p>
+                </div>
+                <div class="bg-green-500/20 p-4 rounded-xl">
+                    <i class="fas fa-users text-3xl text-green-400"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-card bg-darkcard rounded-xl p-6 border border-gray-700">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-gray-400 text-sm font-medium">Jogadores</p>
+                    <p class="text-3xl font-bold text-white mt-1">{{ players_count }}</p>
+                </div>
+                <div class="bg-purple-500/20 p-4 rounded-xl">
+                    <i class="fas fa-user text-3xl text-purple-400"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    <div x-show="loading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div class="stat-card bg-darkcard rounded-xl p-6 border border-gray-700 animate-pulse">
+            <div class="h-4 bg-gray-700 rounded w-3/4 mb-2"></div>
+            <div class="h-8 bg-gray-700 rounded w-1/2"></div>
+        </div>
+        <div class="stat-card bg-darkcard rounded-xl p-6 border border-gray-700 animate-pulse">
+            <div class="h-4 bg-gray-700 rounded w-3/4 mb-2"></div>
+            <div class="h-8 bg-gray-700 rounded w-1/2"></div>
+        </div>
+        <div class="stat-card bg-darkcard rounded-xl p-6 border border-gray-700 animate-pulse">
+            <div class="h-4 bg-gray-700 rounded w-3/4 mb-2"></div>
+            <div class="h-8 bg-gray-700 rounded w-1/2"></div>
+        </div>
+        <div class="stat-card bg-darkcard rounded-xl p-6 border border-gray-700 animate-pulse">
+            <div class="h-4 bg-gray-700 rounded w-3/4 mb-2"></div>
+            <div class="h-8 bg-gray-700 rounded w-1/2"></div>
+        </div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left Column: Standings + Recent Games -->
+        <div class="lg:col-span-2 space-y-6">
+            <!-- Standings -->
+            <div class="bg-darkcard rounded-xl border border-gray-700 overflow-hidden" x-show="!loading">
+                <div class="flex items-center justify-between p-4 border-b border-gray-700">
+                    <h2 class="text-lg font-semibold">Classificação{{ ' - ' + season.name if season else '' }}</h2>
+                    <a href="/league" class="text-primary text-sm hover:underline">Ver tudo</a>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th class="w-10">Pos</th>
+                                <th>Time</th>
+                                <th class="w-24">V-D</th>
+                                <th class="w-20">%</th>
+                                <th class="w-20">GB</th>
+                                <th class="w-28">Casa</th>
+                                <th class="w-28">Fora</th>
+                                <th class="w-24">Últ.10</th>
+                                <th class="w-20">Streak</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% raw %}
+                            <template x-for="(team, index) in standings" :key="team.team.id">
+                                <tr :class="{ 'win': team.wins > team.losses, 'loss': team.losses > team.wins }">
+                                    <td class="font-bold text-primary" x-text="index + 1"></td>
+                                    <td class="flex items-center space-x-2">
+                                        <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + team.team.primary_color">
+                                            <span :style="'color: ' + team.team.secondary_color" x-text="team.team.abbreviation"></span>
+                                        </div>
+                                        <span x-text="team.team.name"></span>
+                                    </td>
+                                    <td x-text="team.wins + '-' + team.losses"></td>
+                                    <td class="font-mono" x-text="(team.win_pct * 1000).toFixed(0).padStart(3, '0')"></td>
+                                    <td class="text-gray-400" x-text="team.games_behind === 0 ? '—' : team.games_behind.toFixed(1)"></td>
+                                    <td x-text="team.home_wins + '-' + team.home_losses"></td>
+                                    <td x-text="team.away_wins + '-' + team.away_losses"></td>
+                                    <td x-text="team.last_10"></td>
+                                    <td>
+                                        <span class="px-2 py-1 rounded text-xs font-medium" :class="team.streak.startsWith('W') ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'" x-text="team.streak"></span>
+                                    </td>
+                                </tr>
+                            </template>
+                            {% endraw %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Recent Games -->
+            <div class="bg-darkcard rounded-xl border border-gray-700 overflow-hidden" x-show="!loading">
+                <div class="flex items-center justify-between p-4 border-b border-gray-700">
+                    <h2 class="text-lg font-semibold">Jogos Recentes</h2>
+                    <a href="/games" class="text-primary text-sm hover:underline">Ver todos</a>
+                </div>
+                <div class="divide-y divide-gray-700">
+                    {% raw %}
+                    <template x-for="game in recent_games" :key="game.id">
+                        <div class="p-4 hover:bg-darkpanel transition-colors">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center space-x-4">
+                                    <div class="text-right w-20">
+                                        <div class="text-sm text-gray-400" x-text="new Date(game.played_at).toLocaleDateString('pt-BR')"></div>
+                                        <div class="text-xs text-gray-500" x-text="new Date(game.played_at).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})"></div>
+                                    </div>
+                                    <div class="flex items-center space-x-3">
+                                        <div class="text-right w-24">
+                                            <div class="font-medium" x-text="game.away_team.abbreviation"></div>
+                                            <div class="text-sm text-gray-400" x-text="game.away_score"></div>
+                                        </div>
+                                        <div class="w-8 text-center text-gray-400">@</div>
+                                        <div class="w-24">
+                                            <div class="font-medium" x-text="game.home_team.abbreviation"></div>
+                                            <div class="text-sm text-gray-400" x-text="game.home_score"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center space-x-2">
+                                    <span class="px-2 py-1 rounded text-xs font-medium" :class="game.home_score > 0 || game.away_score > 0 ? 'bg-green-500/20 text-green-400' : 'bg-yellow-500/20 text-yellow-400'" x-text="game.home_score > 0 || game.away_score > 0 ? 'Finalizado' : 'Agendado'"></span>
+                                    <a :href="'/game/' + game.id" class="text-primary hover:underline text-sm">Detalhes</a>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                    <div x-show="recent_games.length === 0" class="p-8 text-center text-gray-400">
+                        <i class="fas fa-basketball-ball text-4xl mb-2 opacity-50"></i>
+                        <p>Nenhum jogo realizado ainda</p>
+                        <a href="/simulation" class="text-primary mt-2 inline-block">Simular primeiro jogo</a>
+                    </div>
+                    {% endraw %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Top Players + Quick Actions -->
+        <div class="space-y-6">
+            <!-- Top Players -->
+            <div class="bg-darkcard rounded-xl border border-gray-700 overflow-hidden" x-show="!loading">
+                <div class="flex items-center justify-between p-4 border-b border-gray-700">
+                    <h2 class="text-lg font-semibold">Top Jogadores (Overall)</h2>
+                    <a href="/players" class="text-primary text-sm hover:underline">Ver ranking</a>
+                </div>
+                <div class="divide-y divide-gray-700">
+                    {% raw %}
+                    <template x-for="(player, index) in top_players" :key="player.id">
+                        <a :href="'/players/' + player.id" class="block p-4 hover:bg-darkpanel transition-colors flex items-center space-x-3 group">
+                            <div class="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-sm flex-shrink-0" x-text="index + 1"></div>
+                            <div class="flex-1 min-w-0">
+                                <p class="font-medium truncate" x-text="player.full_name"></p>
+                                <p class="text-xs text-gray-400 flex items-center space-x-2">
+                                    <span class="px-1.5 py-0.5 bg-gray-700 rounded text-[10px]" x-text="player.position"></span>
+                                    <span x-text="player.team_abbr || 'FA'"></span>
+                                    <span class="text-primary font-medium" x-text="'OVR ' + player.overall"></span>
+                                </p>
+                            </div>
+                        </a>
+                    </template>
+                    {% endraw %}
+                </div>
+            </div>
+
+            <!-- Quick Actions -->
+            <div class="bg-darkcard rounded-xl border border-gray-700 p-6" x-show="!loading">
+                <h2 class="text-lg font-semibold mb-4">Ações Rápidas</h2>
+                <div class="space-y-3">
+                    <a href="/simulation" class="block p-4 bg-darkpanel rounded-lg border border-gray-700 hover:border-primary/50 transition-colors flex items-center space-x-4">
+                        <div class="w-12 h-12 bg-primary/20 rounded-xl flex items-center justify-center">
+                            <i class="fas fa-play-circle text-primary text-2xl"></i>
+                        </div>
+                        <div>
+                            <p class="font-medium">Novo Jogo Rápido</p>
+                            <p class="text-sm text-gray-400">Simular partida única entre dois times</p>
+                        </div>
+                        <i class="fas fa-chevron-right text-gray-500 ml-auto"></i>
+                    </a>
+
+                    <a href="/league" class="block p-4 bg-darkpanel rounded-lg border border-gray-700 hover:border-primary/50 transition-colors flex items-center space-x-4">
+                        <div class="w-12 h-12 bg-blue-500/20 rounded-xl flex items-center justify-center">
+                            <i class="fas fa-trophy text-blue-400 text-2xl"></i>
+                        </div>
+                        <div>
+                            <p class="font-medium">Iniciar Temporada</p>
+                            <p class="text-sm text-gray-400">Criar liga com calendário, playoffs e draft</p>
+                        </div>
+                        <i class="fas fa-chevron-right text-gray-500 ml-auto"></i>
+                    </a>
+
+                    <a href="/teams" class="block p-4 bg-darkpanel rounded-lg border border-gray-700 hover:border-primary/50 transition-colors flex items-center space-x-4">
+                        <div class="w-12 h-12 bg-green-500/20 rounded-xl flex items-center justify-center">
+                            <i class="fas fa-users-cog text-green-400 text-2xl"></i>
+                        </div>
+                        <div>
+                            <p class="font-medium">Gerenciar Times</p>
+                            <p class="text-sm text-gray-400">Criar times, editar elencos, contratar técnicos</p>
+                        </div>
+                        <i class="fas fa-chevron-right text-gray-500 ml-auto"></i>
+                    </a>
+
+                    <a href="/players" class="block p-4 bg-darkpanel rounded-lg border border-gray-700 hover:border-primary/50 transition-colors flex items-center space-x-4">
+                        <div class="w-12 h-12 bg-purple-500/20 rounded-xl flex items-center justify-center">
+                            <i class="fas fa-user-plus text-purple-400 text-2xl"></i>
+                        </div>
+                        <div>
+                            <p class="font-medium">Gerenciar Jogadores</p>
+                            <p class="text-sm text-gray-400">Criar jogadores, free agency, trocas, draft</p>
+                        </div>
+                        <i class="fas fa-chevron-right text-gray-500 ml-auto"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function dashboard() {
+    return {
+        loading: true,
+        season: null,
+        standings: [],
+        recent_games: [],
+        top_players: [],
+        teams_count: 0,
+        players_count: 0,
+
+        async loadData() {
+            try {
+                const [seasonRes, standingsRes, gamesRes, playersRes, teamsRes] = await Promise.all([
+                    fetch('/api/league/seasons/current').catch(() => null),
+                    fetch('/api/league/standings').catch(() => null),
+                    fetch('/api/games/?limit=10').catch(() => null),
+                    fetch('/api/players/?limit=10').catch(() => null),
+                    fetch('/api/teams/').catch(() => null),
+                ]);
+
+                if (seasonRes?.ok) this.season = await seasonRes.json();
+                if (standingsRes?.ok) this.standings = await standingsRes.json();
+                if (gamesRes?.ok) { const data = await gamesRes.json(); this.recent_games = data; }
+                if (playersRes?.ok) { const data = await playersRes.json(); this.top_players = data; this.players_count = data.length; }
+                if (teamsRes?.ok) { const data = await teamsRes.json(); this.teams_count = data.length; }
+
+                this.loading = false;
+            } catch (e) {
+                console.error('Erro ao carregar dashboard:', e);
+                this.loading = false;
+                showToast('Erro ao carregar dados', 'error');
+            }
+        }
+    }
+}
+</script>
+{% endblock %}

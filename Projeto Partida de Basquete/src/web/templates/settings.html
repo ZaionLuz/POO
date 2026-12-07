@@ -1,0 +1,427 @@
+{% extends "base.html" %}
+
+{% block title %}Configurações - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="settingsView()" x-init="loadData()">
+    <!-- Header -->
+    <div class="mb-8 animate-fade-in">
+        <h1 class="text-3xl font-bold text-white">Configurações</h1>
+        <p class="text-gray-400 mt-1">Personalize sua experiência</p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Sidebar Navigation -->
+        <div class="lg:col-span-1">
+            <div class="bg-darkcard rounded-xl border border-gray-700 overflow-hidden sticky top-24">
+                <nav class="p-2">
+                    <template x-for="section in sections" :key="section.id">
+                        <button @click="activeSection = section.id" :class="activeSection === section.id ? 'settings-nav-active' : 'settings-nav-inactive'" class="settings-nav-btn w-full px-4 py-3 rounded-lg flex items-center space-x-3 transition-colors">
+                            <i :class="section.icon" class="text-lg"></i>
+                            <span x-text="section.label"></span>
+                        </button>
+                    </template>
+                </nav>
+            </div>
+        </div>
+
+        <!-- Content Panels -->
+        <div class="lg:col-span-2 space-y-6">
+            <!-- Appearance -->
+            <div x-show="activeSection === 'appearance'" x-transition class="bg-darkcard rounded-xl border border-gray-700 p-6 animate-fade-in">
+                <h2 class="text-lg font-semibold mb-6">Aparência</h2>
+
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-3">Tema</label>
+                        <div class="grid grid-cols-3 gap-3">
+                            <label class="theme-option p-4 rounded-lg border-2 cursor-pointer transition-colors" :class="theme === 'dark' ? 'border-primary bg-primary/10' : 'border-gray-700 hover:border-primary/50'">
+                                <input type="radio" name="theme" value="dark" x-model="theme" class="sr-only">
+                                <i class="fas fa-moon text-2xl text-yellow-400 mb-2 block"></i>
+                                <span class="font-medium">Escuro</span>
+                                <p class="text-xs text-gray-400 mt-1">Tema padrão</p>
+                            </label>
+                            <label class="theme-option p-4 rounded-lg border-2 cursor-pointer transition-colors" :class="theme === 'light' ? 'border-primary bg-primary/10' : 'border-gray-700 hover:border-primary/50'">
+                                <input type="radio" name="theme" value="light" x-model="theme" class="sr-only">
+                                <i class="fas fa-sun text-2xl text-orange-400 mb-2 block"></i>
+                                <span class="font-medium">Claro</span>
+                                <p class="text-xs text-gray-400 mt-1">Tema claro</p>
+                            </label>
+                            <label class="theme-option p-4 rounded-lg border-2 cursor-pointer transition-colors" :class="theme === 'system' ? 'border-primary bg-primary/10' : 'border-gray-700 hover:border-primary/50'">
+                                <input type="radio" name="theme" value="system" x-model="theme" class="sr-only">
+                                <i class="fas fa-desktop text-2xl text-blue-400 mb-2 block"></i>
+                                <span class="font-medium">Sistema</span>
+                                <p class="text-xs text-gray-400 mt-1">Seguir SO</p>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-3">Cor de Destaque</label>
+                        <div class="flex flex-wrap gap-3">
+                            <template x-for="color in accentColors" :key="color.name">
+                                <label class="accent-option cursor-pointer" :class="accentColor === color.value ? 'ring-2 ring-primary' : ''">
+                                    <input type="radio" name="accent" :value="color.value" x-model="accentColor" class="sr-only">
+                                    <div class="w-12 h-12 rounded-full border-2 border-gray-700 transition-transform hover:scale-110" :style="'background: ' + color.value"></div>
+                                    <span class="text-xs text-gray-400 block mt-1 text-center" x-text="color.name"></span>
+                                </label>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-gray-700">
+                        <button @click="saveAppearance()" class="btn-primary px-6 py-2 rounded-lg">
+                            <i class="fas fa-save mr-2"></i>Salvar Aparência
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gameplay -->
+            <div x-show="activeSection === 'gameplay'" x-transition class="bg-darkcard rounded-xl border border-gray-700 p-6 animate-fade-in">
+                <h2 class="text-lg font-semibold mb-6">Jogabilidade</h2>
+
+                <div class="space-y-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-sm text-gray-400 mb-2">Duração Padrão do Quarto</label>
+                            <select x-model="gameplay.quarter_length" class="input-field w-full">
+                                <option value="5">5 minutos</option>
+                                <option value="8">8 minutos</option>
+                                <option value="10">10 minutos</option>
+                                <option value="12">12 minutos (NBA)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm text-gray-400 mb-2">Shot Clock Padrão</label>
+                            <select x-model="gameplay.shot_clock" class="input-field w-full">
+                                <option value="18">18 segundos</option>
+                                <option value="24">24 segundos (NBA)</option>
+                                <option value="30">30 segundos</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm text-gray-400 mb-2">Dificuldade Padrão</label>
+                            <select x-model="gameplay.difficulty" class="input-field w-full">
+                                <option value="easy">Fácil</option>
+                                <option value="normal">Normal</option>
+                                <option value="hard">Difícil</option>
+                                <option value="simulation">Simulação</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm text-gray-400 mb-2">Vantagem de Casa</label>
+                            <input type="range" x-model.number="gameplay.home_court_advantage" min="0" max="0.15" step="0.01" class="w-full">
+                            <div class="text-sm text-gray-400 mt-1" x-text="(gameplay.home_court_advantage * 100).toFixed(0) + '%'"></div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <h4 class="font-medium text-gray-300">Recursos de Simulação</h4>
+                        <label class="flex items-center space-x-3 cursor-pointer p-3 bg-darkpanel rounded-lg hover:bg-gray-700/50 transition-colors">
+                            <input type="checkbox" x-model="gameplay.enable_fatigue" class="w-4 h-4 text-primary border-gray-700 rounded focus:ring-primary">
+                            <span class="text-sm">Fadiga de Jogadores</span>
+                        </label>
+                        <label class="flex items-center space-x-3 cursor-pointer p-3 bg-darkpanel rounded-lg hover:bg-gray-700/50 transition-colors">
+                            <input type="checkbox" x-model="gameplay.enable_injuries" class="w-4 h-4 text-primary border-gray-700 rounded focus:ring-primary">
+                            <span class="text-sm">Lesões</span>
+                        </label>
+                        <label class="flex items-center space-x-3 cursor-pointer p-3 bg-darkpanel rounded-lg hover:bg-gray-700/50 transition-colors">
+                            <input type="checkbox" x-model="gameplay.enable_momentum" class="w-4 h-4 text-primary border-gray-700 rounded focus:ring-primary">
+                            <span class="text-sm">Momentum Psicológico</span>
+                        </label>
+                        <label class="flex items-center space-x-3 cursor-pointer p-3 bg-darkpanel rounded-lg hover:bg-gray-700/50 transition-colors">
+                            <input type="checkbox" x-model="gameplay.auto_save" class="w-4 h-4 text-primary border-gray-700 rounded focus:ring-primary">
+                            <span class="text-sm">Salvar jogos automaticamente</span>
+                        </label>
+                        <label class="flex items-center space-x-3 cursor-pointer p-3 bg-darkpanel rounded-lg hover:bg-gray-700/50 transition-colors">
+                            <input type="checkbox" x-model="gameplay.show_shot_chart" class="w-4 h-4 text-primary border-gray-700 rounded focus:ring-primary">
+                            <span class="text-sm">Mostrar shot chart em tempo real</span>
+                        </label>
+                    </div>
+
+                    <div class="pt-4 border-t border-gray-700">
+                        <button @click="saveGameplay()" class="btn-primary px-6 py-2 rounded-lg">
+                            <i class="fas fa-save mr-2"></i>Salvar Jogabilidade
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Notifications -->
+            <div x-show="activeSection === 'notifications'" x-transition class="bg-darkcard rounded-xl border border-gray-700 p-6 animate-fade-in">
+                <h2 class="text-lg font-semibold mb-6">Notificações</h2>
+
+                <div class="space-y-4">
+                    <template x-for="notif in notifications" :key="notif.id">
+                        <label class="flex items-center justify-between p-4 bg-darkpanel rounded-lg">
+                            <div class="flex items-center space-x-3">
+                                <input type="checkbox" :checked="notif.enabled" @change="notif.enabled = !notif.enabled" class="w-5 h-5 text-primary border-gray-700 rounded focus:ring-primary">
+                                <div>
+                                    <p class="font-medium" x-text="notif.label"></p>
+                                    <p class="text-sm text-gray-400" x-text="notif.description"></p>
+                                </div>
+                            </div>
+                        </label>
+                    </template>
+                </div>
+
+                <div class="pt-4 border-t border-gray-700">
+                    <button @click="saveNotifications()" class="btn-primary px-6 py-2 rounded-lg">
+                        <i class="fas fa-save mr-2"></i>Salvar Notificações
+                    </button>
+                </div>
+            </div>
+
+            <!-- Data Management -->
+            <div x-show="activeSection === 'data'" x-transition class="bg-darkcard rounded-xl border border-gray-700 p-6 animate-fade-in">
+                <h2 class="text-lg font-semibold mb-6">Gerenciamento de Dados</h2>
+
+                <div class="space-y-6">
+                    <div class="bg-darkpanel rounded-lg p-6">
+                        <h3 class="font-semibold mb-2">Exportar Dados</h3>
+                        <p class="text-gray-400 text-sm mb-4">Baixe um backup completo da sua liga (times, jogadores, jogos, estatísticas).</p>
+                        <div class="flex flex-wrap gap-3">
+                            <button @click="exportData('json')" class="btn-secondary px-4 py-2 rounded-lg">
+                                <i class="fas fa-file-code mr-2"></i>JSON
+                            </button>
+                            <button @click="exportData('csv')" class="btn-secondary px-4 py-2 rounded-lg">
+                                <i class="fas fa-file-csv mr-2"></i>CSV
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-darkpanel rounded-lg p-6 border border-red-500/30">
+                        <h3 class="font-semibold text-red-400 mb-2">Zona de Perigo</h3>
+                        <p class="text-gray-400 text-sm mb-4">Ações irreversíveis. Use com cuidado.</p>
+                        <div class="flex flex-wrap gap-3">
+                            <button @click="confirmClearSeason()" class="btn-danger px-4 py-2 rounded-lg">
+                                <i class="fas fa-trash mr-2"></i>Limpar Temporada Atual
+                            </button>
+                            <button @click="confirmResetAll()" class="btn-danger px-4 py-2 rounded-lg" style="background: #8B0000; border-color: #8B0000;">
+                                <i class="fas fa-bomb mr-2"></i>Resetar Tudo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- About -->
+            <div x-show="activeSection === 'about'" x-transition class="bg-darkcard rounded-xl border border-gray-700 p-6 animate-fade-in">
+                <h2 class="text-lg font-semibold mb-6">Sobre</h2>
+
+                <div class="bg-darkpanel rounded-lg p-6 text-center">
+                    <i class="fas fa-basketball-ball text-4xl text-primary mb-4"></i>
+                    <h3 class="text-xl font-bold text-white mb-2">Basketball Simulator Pro</h3>
+                    <p class="text-gray-400 mb-4">Versão 2.0.0</p>
+                    <p class="text-gray-500 text-sm mb-6">Simulador de basquete com física realista, momentum psicológico, modo liga completo e três interfaces gráficas.</p>
+
+                    <div class="grid grid-cols-3 gap-4 text-sm">
+                        <div class="bg-gray-700/50 rounded-lg p-3">
+                            <div class="text-primary font-bold">Textual TUI</div>
+                            <div class="text-gray-400">Interface Terminal</div>
+                        </div>
+                        <div class="bg-gray-700/50 rounded-lg p-3">
+                            <div class="text-primary font-bold">FastAPI Web</div>
+                            <div class="text-gray-400">Interface Navegador</div>
+                        </div>
+                        <div class="bg-gray-700/50 rounded-lg p-3">
+                            <div class="text-primary font-bold">PyGame Desktop</div>
+                            <div class="text-gray-400">App Nativo (Em breve)</div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-6 border-t border-gray-700 space-y-2 text-sm text-gray-400">
+                        <p>Desenvolvido com Python, FastAPI, Textual, SQLAlchemy</p>
+                        <p>GitHub: <a href="https://github.com/ZaionLuz/POO" class="text-primary hover:underline" target="_blank">ZaionLuz/POO</a></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmation Modals -->
+    <div x-show="showConfirmModal" x-transition class="fixed inset-0 z-50 flex items-center justify-center modal-overlay" @click.outside="showConfirmModal = false">
+        <div class="modal-content rounded-xl p-6 w-full max-w-md mx-4 animate-fade-in">
+            <h3 class="text-xl font-bold mb-2" x-text="confirmTitle"></h3>
+            <p class="text-gray-400 mb-6" x-text="confirmMessage"></p>
+            <div class="flex space-x-3">
+                <button @click="showConfirmModal = false" class="btn-secondary flex-1">Cancelar</button>
+                <button @click="executeConfirmAction()" :class="confirmType === 'danger' ? 'btn-danger' : 'btn-primary'" class="flex-1">Confirmar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function settingsView() {
+    return {
+        activeSection: 'appearance',
+        sections: [
+            { id: 'appearance', label: 'Aparência', icon: 'fas fa-palette' },
+            { id: 'gameplay', label: 'Jogabilidade', icon: 'fas fa-gamepad' },
+            { id: 'notifications', label: 'Notificações', icon: 'fas fa-bell' },
+            { id: 'data', label: 'Dados', icon: 'fas fa-database' },
+            { id: 'about', label: 'Sobre', icon: 'fas fa-info-circle' },
+        ],
+        theme: 'dark',
+        accentColor: '#E67E22',
+        accentColors: [
+            { name: 'Laranja', value: '#E67E22' },
+            { name: 'Azul', value: '#3498DB' },
+            { name: 'Verde', value: '#27AE60' },
+            { name: 'Vermelho', value: '#E74C3C' },
+            { name: 'Roxo', value: '#9B59B6' },
+            { name: 'Rosa', value: '#E91E63' },
+        ],
+        gameplay: {
+            quarter_length: 12,
+            shot_clock: 24,
+            difficulty: 'simulation',
+            home_court_advantage: 0.05,
+            enable_fatigue: true,
+            enable_injuries: true,
+            enable_momentum: true,
+            auto_save: true,
+            show_shot_chart: true,
+        },
+        notifications: [
+            { id: 'game_end', label: 'Fim de Jogo', description: 'Notificar quando uma partida terminar', enabled: true },
+            { id: 'season_milestone', label: 'Marcos da Temporada', description: 'Playoffs, finais, premiações', enabled: true },
+            { id: 'player_milestone', label: 'Marcos de Jogador', description: 'Recordes, triple-doubles, marcos de carreira', enabled: false },
+            { id: 'trade_deadline', label: 'Prazo de Trocas', description: 'Lembrete antes do trade deadline', enabled: true },
+            { id: 'draft_lottery', label: 'Loteria do Draft', description: 'Resultado da loteria do draft', enabled: true },
+            { id: 'weekly_summary', label: 'Resumo Semanal', description: 'Resumo dos jogos da semana', enabled: false },
+        ],
+        showConfirmModal: false,
+        confirmTitle: '',
+        confirmMessage: '',
+        confirmAction: null,
+        confirmType: 'danger',
+
+        async loadData() {
+            // Carregar configurações salvas do localStorage
+            const saved = localStorage.getItem('basketball_sim_settings');
+            if (saved) {
+                const data = JSON.parse(saved);
+                this.theme = data.theme || 'dark';
+                this.accentColor = data.accentColor || '#E67E22';
+                this.gameplay = { ...this.gameplay, ...data.gameplay };
+                this.notifications = data.notifications || this.notifications;
+            }
+            this.applyTheme();
+        },
+
+        applyTheme() {
+            const html = document.documentElement;
+            if (this.theme === 'dark' || (this.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                html.classList.add('dark');
+            } else {
+                html.classList.remove('dark');
+            }
+            // Aplicar cor de destaque
+            document.documentElement.style.setProperty('--accent-color', this.accentColor);
+        },
+
+        saveAppearance() {
+            this.saveSettings();
+            showToast('Aparência salva!', 'success');
+        },
+
+        saveGameplay() {
+            this.saveSettings();
+            showToast('Configurações de jogabilidade salvas!', 'success');
+        },
+
+        saveNotifications() {
+            this.saveSettings();
+            showToast('Notificações salvas!', 'success');
+        },
+
+        saveSettings() {
+            const data = {
+                theme: this.theme,
+                accentColor: this.accentColor,
+                gameplay: this.gameplay,
+                notifications: this.notifications,
+            };
+            localStorage.setItem('basketball_sim_settings', JSON.stringify(data));
+        },
+
+        async exportData(format) {
+            try {
+                showToast(`Exportando dados em ${format.toUpperCase()}...`, 'info');
+                const res = await fetch(`/api/export?format=${format}`);
+                if (res.ok) {
+                    const blob = await res.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `basketball_sim_backup_${new Date().toISOString().split('T')[0]}.${format}`;
+                    a.click();
+                    showToast('Exportação concluída!', 'success');
+                } else {
+                    showToast('Erro ao exportar', 'error');
+                }
+            } catch (e) {
+                showToast('Erro ao exportar', 'error');
+            }
+        },
+
+        confirmClearSeason() {
+            this.confirmTitle = 'Limpar Temporada Atual';
+            this.confirmMessage = 'Isso removerá todos os jogos, estatísticas e standings da temporada atual. Times e jogadores serão preservados. Tem certeza?';
+            this.confirmAction = 'clear_season';
+            this.confirmType = 'danger';
+            this.showConfirmModal = true;
+        },
+
+        confirmResetAll() {
+            this.confirmTitle = 'Resetar Tudo (IRREVERSÍVEL)';
+            this.confirmMessage = 'ATENÇÃO: Isso apagará TODOS os dados: times, jogadores, jogos, temporadas, estatísticas. Esta ação NÃO PODE SER DESFEITA. Digite "RESETAR" para confirmar.';
+            this.confirmAction = 'reset_all';
+            this.confirmType = 'danger';
+            this.showConfirmModal = true;
+        },
+
+        async executeConfirmAction() {
+            if (this.confirmAction === 'clear_season') {
+                try {
+                    const res = await fetch('/api/league/seasons/current/clear', { method: 'DELETE' });
+                    if (res.ok) {
+                        showToast('Temporada limpa com sucesso', 'success');
+                        setTimeout(() => window.location.reload(), 1000);
+                    } else {
+                        showToast('Erro ao limpar temporada', 'error');
+                    }
+                } catch (e) {
+                    showToast('Erro ao limpar temporada', 'error');
+                }
+            } else if (this.confirmAction === 'reset_all') {
+                // Exigir confirmação extra
+                const input = prompt('Digite "RESETAR" para confirmar a exclusão total:');
+                if (input === 'RESETAR') {
+                    try {
+                        const res = await fetch('/api/admin/reset-all', { method: 'DELETE' });
+                        if (res.ok) {
+                            showToast('Sistema resetado completamente', 'success');
+                            setTimeout(() => window.location.reload(), 1000);
+                        } else {
+                            showToast('Erro ao resetar', 'error');
+                        }
+                    } catch (e) {
+                        showToast('Erro ao resetar', 'error');
+                    }
+                } else {
+                    showToast('Confirmação cancelada', 'info');
+                }
+            }
+            this.showConfirmModal = false;
+        },
+    }
+}
+</script>
+{% endblock %}

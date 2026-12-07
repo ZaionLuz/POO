@@ -1,0 +1,450 @@
+{% extends "base.html" %}
+
+{% block title %}{{ player.full_name }} - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="playerDetail()" x-init="loadData()">
+    <!-- Header -->
+    <div class="bg-darkcard rounded-xl border border-gray-700 p-6 mb-6 animate-fade-in">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div class="flex items-center space-x-6">
+                <div class="w-24 h-24 rounded-full flex items-center justify-center text-2xl font-bold" :style="'background: ' + (player.team?.primary_color || '#E67E22')">
+                    <span :style="'color: ' + (player.team?.secondary_color || '#FFFFFF')">{{ player.jersey_number }}</span>
+                </div>
+                <div>
+                    <div class="flex items-center space-x-3">
+                        <h1 class="text-3xl font-bold text-white">{{ player.full_name }}</h1>
+                        <span class="px-3 py-1 bg-primary/20 text-primary rounded-full text-sm font-medium">#{{ player.jersey_number }}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center space-x-4 mt-2 text-gray-400">
+                        <span>{{ player.position }} • {{ player.age }} anos • {{ player.height }}cm • {{ player.weight }}kg</span>
+                        <template x-if="player.team">
+                            <span class="flex items-center space-x-1">
+                                <div class="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + player.team.primary_color">
+                                    <span :style="'color: ' + player.team.secondary_color">{{ player.team.abbreviation }}</span>
+                                </div>
+                                <span>{{ player.team.name }}</span>
+                            </span>
+                        </template>
+                        <template x-if="!player.team">
+                            <span class="text-yellow-400">Free Agent</span>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-3">
+                <a :href="'/players/' + player.id + '/edit'" class="btn-secondary px-4 py-2 rounded-lg">
+                    <i class="fas fa-edit mr-2"></i>Editar
+                </a>
+                <template x-if="!player.team_id">
+                    <button @click="showSignModal = true" class="btn-primary px-4 py-2 rounded-lg">
+                        <i class="fas fa-file-contract mr-2"></i>Assinar Contrato
+                    </button>
+                </template>
+                <button @click="deletePlayer()" class="btn-danger px-4 py-2 rounded-lg">
+                    <i class="fas fa-trash mr-2"></i>Excluir
+                </button>
+            </div>
+        </div>
+
+        <!-- Overall & Key Stats -->
+        <div class="mt-6 grid grid-cols-2 md:grid-cols-6 gap-4">
+            <div class="bg-darkpanel rounded-lg p-4 text-center">
+                <div class="text-4xl font-bold text-primary" x-text="player.overall"></div>
+                <div class="text-xs text-gray-400">OVERALL</div>
+            </div>
+            <div class="bg-darkpanel rounded-lg p-4 text-center">
+                <div class="text-2xl font-bold text-white" x-text="seasonStats?.pts_per_game?.toFixed(1) || '0.0'"></div>
+                <div class="text-xs text-gray-400">PTS/J</div>
+            </div>
+            <div class="bg-darkpanel rounded-lg p-4 text-center">
+                <div class="text-2xl font-bold text-white" x-text="seasonStats?.reb_per_game?.toFixed(1) || '0.0'"></div>
+                <div class="text-xs text-gray-400">REB/J</div>
+            </div>
+            <div class="bg-darkpanel rounded-lg p-4 text-center">
+                <div class="text-2xl font-bold text-white" x-text="seasonStats?.ast_per_game?.toFixed(1) || '0.0'"></div>
+                <div class="text-xs text-gray-400">AST/J</div>
+            </div>
+            <div class="bg-darkpanel rounded-lg p-4 text-center">
+                <div class="text-2xl font-bold text-white" x-text="(seasonStats?.fg_pct || 0).toFixed(1) + '%'"></div>
+                <div class="text-xs text-gray-400">FG%</div>
+            </div>
+            <div class="bg-darkpanel rounded-lg p-4 text-center">
+                <div class="text-2xl font-bold text-white" x-text="(seasonStats?.three_pct || 0).toFixed(1) + '%'"></div>
+                <div class="text-xs text-gray-400">3P%</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="bg-darkcard rounded-xl border border-gray-700 overflow-hidden">
+        <div class="border-b border-gray-700" x-data="{ activeTab: 'attributes' }">
+            <nav class="flex -mb-px" role="tablist">
+                <button @click="activeTab = 'attributes'" :class="activeTab === 'attributes' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">🎯 Atributos</button>
+                <button @click="activeTab = 'game_log'" :class="activeTab === 'game_log' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">📋 Histórico</button>
+                <button @click="activeTab = 'career'" :class="activeTab === 'career' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">🏆 Carreira</button>
+                <button @click="activeTab = 'contract'" :class="activeTab === 'contract' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">📄 Contrato</button>
+            </nav>
+        </div>
+
+        <div class="p-6">
+            <!-- Attributes Tab -->
+            <div x-show="activeTab === 'attributes'" x-transition>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Offensive -->
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <h3 class="text-lg font-semibold text-primary mb-4 flex items-center">
+                            <i class="fas fa-basketball-ball mr-2"></i>Ofensivos
+                        </h3>
+                        <div class="space-y-3" x-data="{ attrs: player }">
+                            <template x-for="attr in ['shooting_2', 'shooting_3', 'layup', 'passing', 'ball_handling', 'draw_foul']" :key="attr">
+                                <div>
+                                    <div class="flex justify-between text-sm mb-1">
+                                        <span x-text="getAttrLabel(attr)"></span>
+                                        <span class="font-bold" :class="getAttrColor(attrs[attr])" x-text="attrs[attr]"></span>
+                                    </div>
+                                    <div class="h-2 bg-gray-700 rounded-full overflow-hidden">
+                                        <div class="h-full rounded-full" :style="'width: ' + attrs[attr] + '%'" :class="getAttrBarClass(attrs[attr])"></div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Defensive -->
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <h3 class="text-lg font-semibold text-red-400 mb-4 flex items-center">
+                            <i class="fas fa-shield-alt mr-2"></i>Defensivos
+                        </h3>
+                        <div class="space-y-3" x-data="{ attrs: player }">
+                            <template x-for="attr in ['perimeter_defense', 'interior_defense', 'steal', 'block', 'defensive_rebound']" :key="attr">
+                                <div>
+                                    <div class="flex justify-between text-sm mb-1">
+                                        <span x-text="getAttrLabel(attr)"></span>
+                                        <span class="font-bold" :class="getAttrColor(attrs[attr])" x-text="attrs[attr]"></span>
+                                    </div>
+                                    <div class="h-2 bg-gray-700 rounded-full overflow-hidden">
+                                        <div class="h-full rounded-full" :style="'width: ' + attrs[attr] + '%'" :class="getAttrBarClass(attrs[attr])"></div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Physical & Mental -->
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <h3 class="text-lg font-semibold text-yellow-400 mb-4 flex items-center">
+                            <i class="fas fa-brain mr-2"></i>Físicos / Mentais
+                        </h3>
+                        <div class="space-y-3" x-data="{ attrs: player }">
+                            <template x-for="attr in ['speed', 'strength', 'stamina', 'vertical', 'basketball_iq', 'leadership', 'composure']" :key="attr">
+                                <div>
+                                    <div class="flex justify-between text-sm mb-1">
+                                        <span x-text="getAttrLabel(attr)"></span>
+                                        <span class="font-bold" :class="getAttrColor(attrs[attr])" x-text="attrs[attr]"></span>
+                                    </div>
+                                    <div class="h-2 bg-gray-700 rounded-full overflow-hidden">
+                                        <div class="h-full rounded-full" :style="'width: ' + attrs[attr] + '%'" :class="getAttrBarClass(attrs[attr])"></div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Game Log Tab -->
+            <div x-show="activeTab === 'game_log'" x-transition>
+                <div class="overflow-x-auto">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th class="w-32">Data</th>
+                                <th class="w-40">Oponente</th>
+                                <th class="w-12">Min</th>
+                                <th class="w-12">PTS</th>
+                                <th class="w-12">REB</th>
+                                <th class="w-12">AST</th>
+                                <th class="w-12">STL</th>
+                                <th class="w-12">BLK</th>
+                                <th class="w-12">TO</th>
+                                <th class="w-20">FG</th>
+                                <th class="w-20">3PT</th>
+                                <th class="w-20">FT</th>
+                                <th class="w-16">+/-</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template x-for="log in gameLogs" :key="log.id">
+                                <tr>
+                                    <td>{{ new Date(log.game.played_at).toLocaleDateString('pt-BR') }}</td>
+                                    <td>
+                                        <div class="flex items-center space-x-2">
+                                            <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + log.game.opponent.primary_color">
+                                                <span :style="'color: ' + log.game.opponent.secondary_color">{{ log.game.opponent.abbreviation }}</span>
+                                            </div>
+                                            <span>{{ log.game.opponent.name }}</span>
+                                            <span class="text-gray-400">({{ log.game.is_home ? 'C' : 'F' }})</span>
+                                        </div>
+                                    </td>
+                                    <td>{{ log.minutes }}</td>
+                                    <td class="font-bold text-primary">{{ log.pts }}</td>
+                                    <td>{{ log.reb }}</td>
+                                    <td>{{ log.ast }}</td>
+                                    <td>{{ log.stl }}</td>
+                                    <td>{{ log.blk }}</td>
+                                    <td>{{ log.to }}</td>
+                                    <td>{{ log.fgm + '/' + log.fga }}</td>
+                                    <td>{{ log.fg3m + '/' + log.fg3a }}</td>
+                                    <td>{{ log.ftm + '/' + log.fta }}</td>
+                                    <td :class="log.plus_minus > 0 ? 'text-green-400' : (log.plus_minus < 0 ? 'text-red-400' : '')" class="font-medium">{{ log.plus_minus >= 0 ? '+' : '' }}{{ log.plus_minus }}</td>
+                                </tr>
+                            </template>
+                            <tr x-show="gameLogs.length === 0">
+                                <td colspan="13" class="text-center py-8 text-gray-400">
+                                    <i class="fas fa-list text-4xl mb-2 opacity-50"></i>
+                                    <p>Nenhum jogo registrado nesta temporada</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Career Tab -->
+            <div x-show="activeTab === 'career'" x-transition>
+                <h3 class="text-lg font-semibold mb-4">Estatísticas de Carreira</h3>
+                <div class="overflow-x-auto">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Temporada</th>
+                                <th class="w-12">J</th>
+                                <th class="w-12">Min</th>
+                                <th class="w-12">PTS</th>
+                                <th class="w-12">REB</th>
+                                <th class="w-12">AST</th>
+                                <th class="w-12">STL</th>
+                                <th class="w-12">BLK</th>
+                                <th class="w-16">FG%</th>
+                                <th class="w-16">3P%</th>
+                                <th class="w-16">FT%</th>
+                                <th class="w-20">Time</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template x-for="stat in careerStats" :key="stat.season_id">
+                                <tr>
+                                    <td>{{ stat.season.name }}</td>
+                                    <td>{{ stat.games_played }}</td>
+                                    <td>{{ stat.min_per_game.toFixed(1) }}</td>
+                                    <td>{{ stat.pts_per_game.toFixed(1) }}</td>
+                                    <td>{{ stat.reb_per_game.toFixed(1) }}</td>
+                                    <td>{{ stat.ast_per_game.toFixed(1) }}</td>
+                                    <td>{{ stat.stl_per_game.toFixed(1) }}</td>
+                                    <td>{{ stat.blk_per_game.toFixed(1) }}</td>
+                                    <td>{{ stat.fg_pct.toFixed(1) }}%</td>
+                                    <td>{{ stat.three_pct.toFixed(1) }}%</td>
+                                    <td>{{ stat.ft_pct.toFixed(1) }}%</td>
+                                    <td>
+                                        <template x-if="stat.team">
+                                            <div class="flex items-center space-x-1">
+                                                <div class="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + stat.team.primary_color">
+                                                    <span :style="'color: ' + stat.team.secondary_color">{{ stat.team.abbreviation }}</span>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </td>
+                                </tr>
+                            </template>
+                            <tr x-show="careerStats.length === 0">
+                                <td colspan="12" class="text-center py-8 text-gray-400">Nenhuma estatística de carreira</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Contract Tab -->
+            <div x-show="activeTab === 'contract'" x-transition>
+                <div class="bg-darkpanel rounded-lg p-6 max-w-2xl">
+                    <h3 class="text-lg font-semibold mb-4">Detalhes do Contrato</h3>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="text-gray-400 text-sm block mb-1">Anos Restantes</label>
+                            <div class="text-2xl font-bold" x-text="player.contract_years || 0"></div>
+                        </div>
+                        <div>
+                            <label class="text-gray-400 text-sm block mb-1">Salário Anual</label>
+                            <div class="text-2xl font-bold text-green-400" x-text="'$' + ((player.annual_salary || 0) / 1000000).toFixed(1) + 'M'"></div>
+                        </div>
+                        <div>
+                            <label class="text-gray-400 text-sm block mb-1">Valor Total</label>
+                            <div class="text-2xl font-bold" x-text="'$' + (((player.annual_salary || 0) * (player.contract_years || 0)) / 1000000).toFixed(1) + 'M'"></div>
+                        </div>
+                        <div>
+                            <label class="text-gray-400 text-sm block mb-1">Status</label>
+                            <div class="text-lg font-medium" :class="player.team_id ? 'text-green-400' : 'text-yellow-400'">
+                                <span x-text="player.team_id ? 'Sob Contrato' : 'Free Agent'"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <template x-if="!player.team_id">
+                        <div class="mt-6 p-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
+                            <p class="text-yellow-400">Este jogador é um Free Agent. <a href="#" class="text-primary underline">Assinar contrato</a> com um time.</p>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sign Modal -->
+    <div x-show="showSignModal" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0" class="fixed inset-0 z-50 flex items-center justify-center modal-overlay" @click.outside="showSignModal = false">
+        <div class="modal-content rounded-xl p-6 w-full max-w-md mx-4 animate-fade-in">
+            <h3 class="text-xl font-bold mb-4">Assinar {{ player.full_name }}</h3>
+            <form @submit.prevent="signPlayer">
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-400 mb-1">Time</label>
+                    <select x-model="signForm.team_id" class="input-field w-full" required>
+                        <option value="">Selecione um time</option>
+                        <template x-for="team in teams" :key="team.id">
+                            <option :value="team.id">{{ team.abbreviation }} - {{ team.name }}</option>
+                        </template>
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-400 mb-1">Anos de Contrato</label>
+                    <input type="number" x-model.number="signForm.years" min="1" max="5" class="input-field w-full" required>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-400 mb-1">Salário Anual ($)</label>
+                    <input type="number" x-model.number="signForm.annual_salary" min="1000000" step="100000" class="input-field w-full" required>
+                </div>
+                <div class="flex space-x-3">
+                    <button type="button" @click="showSignModal = false" class="btn-secondary flex-1">Cancelar</button>
+                    <button type="submit" class="btn-primary flex-1">Assinar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<style>
+.tab-btn {
+    @apply border-b-2 border-transparent text-gray-400 hover:text-white transition-colors;
+}
+.tab-active {
+    @apply border-primary text-primary;
+}
+.tab-inactive {
+    @apply border-transparent;
+}
+</style>
+<script>
+function playerDetail() {
+    return {
+        player: {{ player | tojson }},
+        seasonStats: {{ season_stats | tojson }},
+        gameLogs: {{ game_logs | tojson }},
+        careerStats: [],
+        teams: {{ teams | tojson }},
+        showSignModal: false,
+        signForm: { team_id: '', years: 1, annual_salary: 5000000 },
+
+        async loadData() {
+            // Carregar stats de carreira
+            try {
+                const res = await fetch(`/api/players/${this.player.id}/career`);
+                if (res.ok) this.careerStats = await res.json();
+            } catch (e) {
+                console.error('Erro ao carregar carreira:', e);
+            }
+        },
+
+        getAttrLabel(attr) {
+            const labels = {
+                'shooting_2': 'Arremesso 2pts',
+                'shooting_3': 'Arremesso 3pts',
+                'layup': 'Bandeja',
+                'passing': 'Passe',
+                'ball_handling': 'Manejo',
+                'draw_foul': 'Cavar Falta',
+                'perimeter_defense': 'Defesa Perímetro',
+                'interior_defense': 'Defesa Interior',
+                'steal': 'Roubo',
+                'block': 'Toco',
+                'defensive_rebound': 'Reb. Defensivo',
+                'speed': 'Velocidade',
+                'strength': 'Força',
+                'stamina': 'Resistência',
+                'vertical': 'Salto Vertical',
+                'basketball_iq': 'IQ Basquete',
+                'leadership': 'Liderança',
+                'composure': 'Compostura',
+            };
+            return labels[attr] || attr;
+        },
+
+        getAttrColor(val) {
+            if (val >= 80) return 'text-green-400';
+            if (val >= 60) return 'text-yellow-400';
+            if (val >= 40) return 'text-orange-400';
+            return 'text-red-400';
+        },
+
+        getAttrBarClass(val) {
+            if (val >= 80) return 'bg-green-400';
+            if (val >= 60) return 'bg-yellow-400';
+            if (val >= 40) return 'bg-orange-400';
+            return 'bg-red-400';
+        },
+
+        async signPlayer() {
+            try {
+                const res = await fetch('/api/league/free-agent', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        player_id: this.player.id,
+                        team_id: this.signForm.team_id,
+                        years: this.signForm.years,
+                        annual_salary: this.signForm.annual_salary,
+                    }),
+                });
+                if (res.ok) {
+                    showToast('Contrato assinado com sucesso!', 'success');
+                    this.showSignModal = false;
+                    window.location.reload();
+                } else {
+                    const err = await res.json();
+                    showToast(err.detail || 'Erro ao assinar', 'error');
+                }
+            } catch (e) {
+                showToast('Erro ao assinar contrato', 'error');
+            }
+        },
+
+        deletePlayer() {
+            if (confirm(`Tem certeza que deseja excluir ${this.player.full_name}?`)) {
+                fetch(`/api/players/${this.player.id}`, { method: 'DELETE' })
+                    .then(res => {
+                        if (res.ok) {
+                            showToast('Jogador excluído', 'success');
+                            window.location.href = '/players';
+                        } else {
+                            showToast('Erro ao excluir', 'error');
+                        }
+                    })
+                    .catch(() => showToast('Erro ao excluir', 'error'));
+            }
+        }
+    }
+}
+</script>
+{% endblock %}

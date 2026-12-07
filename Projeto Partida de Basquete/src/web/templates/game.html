@@ -1,0 +1,661 @@
+{% extends "base.html" %}
+
+{% block title %}{{ game.away_team.abbreviation }} @ {{ game.home_team.abbreviation }} - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="gameView({{ game.id }})" x-init="loadGame()">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6 animate-fade-in">
+        <div>
+            <h1 class="text-3xl font-bold text-white">{{ game.away_team.abbreviation }} @ {{ game.home_team.abbreviation }}</h1>
+            <p class="text-gray-400 mt-1">{{ game.game_id }} • {{ new Date(game.played_at).toLocaleDateString('pt-BR') }} • {{ game.mode }}</p>
+        </div>
+        <div class="flex space-x-3 mt-4 sm:mt-0">
+            <a href="/games" class="btn-secondary px-4 py-2 rounded-lg">
+                <i class="fas fa-arrow-left mr-2"></i>Voltar
+            </a>
+        </div>
+    </div>
+
+    <!-- Scoreboard -->
+    <div class="bg-darkcard rounded-xl border border-gray-700 p-6 mb-6 animate-fade-in">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+            <!-- Away Team -->
+            <div class="text-center">
+                <div class="flex items-center justify-center space-x-2 mb-2">
+                    <div class="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold" :style="'background: ' + game.away_team.primary_color">
+                        <span :style="'color: ' + game.away_team.secondary_color">{{ game.away_team.abbreviation }}</span>
+                    </div>
+                    <span class="text-lg font-semibold">{{ game.away_team.name }}</span>
+                </div>
+                <div class="text-5xl font-bold text-white" x-text="awayScore"></div>
+                <div class="text-sm text-gray-400 mt-1" x-text="awayRecord"></div>
+            </div>
+
+            <!-- Center: Score & Time -->
+            <div class="text-center">
+                <div class="flex items-center justify-center space-x-4 mb-2">
+                    <span class="text-lg font-medium text-gray-400">Q<span x-text="quarter"></span></span>
+                    <span class="text-2xl font-mono text-primary px-4 py-1 bg-darkpanel rounded-lg" x-text="timeRemaining"></span>
+                    <span class="text-lg font-medium text-gray-400" x-text="possessionText"></span>
+                </div>
+                <div class="text-6xl font-bold text-primary font-mono" x-text="scoreDisplay"></div>
+                <div class="flex items-center justify-center space-x-6 mt-4 text-sm text-gray-400">
+                    <span><i class="fas fa-stopwatch mr-1"></i>Shot Clock: <span class="text-white" x-text="shotClock"></span>s</span>
+                    <span><i class="fas fa-flag mr-1"></i>Timeouts: <span class="text-white" x-text="timeouts"></span></span>
+                </div>
+            </div>
+
+            <!-- Home Team -->
+            <div class="text-center">
+                <div class="flex items-center justify-center space-x-2 mb-2">
+                    <span class="text-lg font-semibold">{{ game.home_team.name }}</span>
+                    <div class="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold" :style="'background: ' + game.home_team.primary_color">
+                        <span :style="'color: ' + game.home_team.secondary_color">{{ game.home_team.abbreviation }}</span>
+                    </div>
+                </div>
+                <div class="text-5xl font-bold text-white" x-text="homeScore"></div>
+                <div class="text-sm text-gray-400 mt-1" x-text="homeRecord"></div>
+            </div>
+        </div>
+
+        <!-- Quarter Scores -->
+        <div class="mt-6 pt-6 border-t border-gray-700 overflow-x-auto">
+            <table class="data-table w-full">
+                <thead>
+                    <tr>
+                        <th class="w-24">Time</th>
+                        <th class="w-16">Q1</th>
+                        <th class="w-16">Q2</th>
+                        <th class="w-16">Q3</th>
+                        <th class="w-16">Q4</th>
+                        <th class="w-16">OT</th>
+                        <th class="w-20">Final</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="flex items-center space-x-2">
+                            <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + game.away_team.primary_color">
+                                <span :style="'color: ' + game.away_team.secondary_color">{{ game.away_team.abbreviation }}</span>
+                            </div>
+                            <span>{{ game.away_team.name }}</span>
+                        </td>
+                        <td>{{ game.away_q1 }}</td>
+                        <td>{{ game.away_q2 }}</td>
+                        <td>{{ game.away_q3 }}</td>
+                        <td>{{ game.away_q4 }}</td>
+                        <td>{{ game.away_ot }}</td>
+                        <td class="font-bold text-lg">{{ game.away_score }}</td>
+                    </tr>
+                    <tr>
+                        <td class="flex items-center space-x-2">
+                            <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + game.home_team.primary_color">
+                                <span :style="'color: ' + game.home_team.secondary_color">{{ game.home_team.abbreviation }}</span>
+                            </div>
+                            <span>{{ game.home_team.name }}</span>
+                        </td>
+                        <td>{{ game.home_q1 }}</td>
+                        <td>{{ game.home_q2 }}</td>
+                        <td>{{ game.home_q3 }}</td>
+                        <td>{{ game.home_q4 }}</td>
+                        <td>{{ game.home_ot }}</td>
+                        <td class="font-bold text-lg">{{ game.home_score }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Main Content Tabs -->
+    <div class="bg-darkcard rounded-xl border border-gray-700 overflow-hidden">
+        <!-- Tab Navigation -->
+        <div class="border-b border-gray-700" x-data="{ activeTab: 'boxscore' }">
+            <nav class="flex -mb-px" role="tablist">
+                <button @click="activeTab = 'boxscore'" :class="activeTab === 'boxscore' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">📊 Box Score</button>
+                <button @click="activeTab = 'pbp'" :class="activeTab === 'pbp' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">📋 Play-by-Play</button>
+                <button @click="activeTab = 'shotchart'" :class="activeTab === 'shotchart' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">📍 Shot Chart</button>
+                <button @click="activeTab = 'momentum'" :class="activeTab === 'momentum' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">📈 Momentum</button>
+            </nav>
+        </div>
+
+        <!-- Tab Panels -->
+        <div class="p-6">
+            <!-- Box Score -->
+            <div x-show="activeTab === 'boxscore'" x-transition>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Away Team Box Score -->
+                    <div>
+                        <h3 class="text-lg font-semibold mb-4 flex items-center space-x-2">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + game.away_team.primary_color">
+                                <span :style="'color: ' + game.away_team.secondary_color">{{ game.away_team.abbreviation }}</span>
+                            </div>
+                            <span>{{ game.away_team.name }}</span>
+                        </h3>
+                        <div class="overflow-x-auto">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Jogador</th>
+                                        <th class="w-16">Min</th>
+                                        <th class="w-12">PTS</th>
+                                        <th class="w-12">REB</th>
+                                        <th class="w-12">AST</th>
+                                        <th class="w-12">STL</th>
+                                        <th class="w-12">BLK</th>
+                                        <th class="w-12">TO</th>
+                                        <th class="w-12">PF</th>
+                                        <th class="w-20">FG</th>
+                                        <th class="w-20">3PT</th>
+                                        <th class="w-20">FT</th>
+                                        <th class="w-16">+/-</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="player in boxScore.away.players" :key="player.name">
+                                        <tr>
+                                            <td class="font-medium">{{ player.name }} #{{ player.number }}</td>
+                                            <td>{{ player.min }}</td>
+                                            <td class="font-bold text-primary">{{ player.pts }}</td>
+                                            <td>{{ player.reb }}</td>
+                                            <td>{{ player.ast }}</td>
+                                            <td>{{ player.stl }}</td>
+                                            <td>{{ player.blk }}</td>
+                                            <td>{{ player.to }}</td>
+                                            <td>{{ player.pf }}</td>
+                                            <td>{{ player.fg }}</td>
+                                            <td>{{ player['3pt'] }}</td>
+                                            <td>{{ player.ft }}</td>
+                                            <td :class="player.plus_minus > 0 ? 'text-green-400' : (player.plus_minus < 0 ? 'text-red-400' : '')" class="font-medium">{{ player.plus_minus >= 0 ? '+' : '' }}{{ player.plus_minus }}</td>
+                                        </tr>
+                                    </template>
+                                    <tr class="bg-darkpanel font-bold">
+                                        <td>TOTAL</td>
+                                        <td></td>
+                                        <td>{{ boxScore.away.team.pts }}</td>
+                                        <td>{{ boxScore.away.team.reb }}</td>
+                                        <td>{{ boxScore.away.team.ast }}</td>
+                                        <td>{{ boxScore.away.team.stl }}</td>
+                                        <td>{{ boxScore.away.team.blk }}</td>
+                                        <td>{{ boxScore.away.team.to }}</td>
+                                        <td>{{ boxScore.away.team.pf }}</td>
+                                        <td>{{ boxScore.away.team.fg }}</td>
+                                        <td>{{ boxScore.away.team['3pt'] }}</td>
+                                        <td>{{ boxScore.away.team.ft }}</td>
+                                        <td></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Home Team Box Score -->
+                    <div>
+                        <h3 class="text-lg font-semibold mb-4 flex items-center space-x-2">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + game.home_team.primary_color">
+                                <span :style="'color: ' + game.home_team.secondary_color">{{ game.home_team.abbreviation }}</span>
+                            </div>
+                            <span>{{ game.home_team.name }}</span>
+                        </h3>
+                        <div class="overflow-x-auto">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Jogador</th>
+                                        <th class="w-16">Min</th>
+                                        <th class="w-12">PTS</th>
+                                        <th class="w-12">REB</th>
+                                        <th class="w-12">AST</th>
+                                        <th class="w-12">STL</th>
+                                        <th class="w-12">BLK</th>
+                                        <th class="w-12">TO</th>
+                                        <th class="w-12">PF</th>
+                                        <th class="w-20">FG</th>
+                                        <th class="w-20">3PT</th>
+                                        <th class="w-20">FT</th>
+                                        <th class="w-16">+/-</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="player in boxScore.home.players" :key="player.name">
+                                        <tr>
+                                            <td class="font-medium">{{ player.name }} #{{ player.number }}</td>
+                                            <td>{{ player.min }}</td>
+                                            <td class="font-bold text-primary">{{ player.pts }}</td>
+                                            <td>{{ player.reb }}</td>
+                                            <td>{{ player.ast }}</td>
+                                            <td>{{ player.stl }}</td>
+                                            <td>{{ player.blk }}</td>
+                                            <td>{{ player.to }}</td>
+                                            <td>{{ player.pf }}</td>
+                                            <td>{{ player.fg }}</td>
+                                            <td>{{ player['3pt'] }}</td>
+                                            <td>{{ player.ft }}</td>
+                                            <td :class="player.plus_minus > 0 ? 'text-green-400' : (player.plus_minus < 0 ? 'text-red-400' : '')" class="font-medium">{{ player.plus_minus >= 0 ? '+' : '' }}{{ player.plus_minus }}</td>
+                                        </tr>
+                                    </template>
+                                    <tr class="bg-darkpanel font-bold">
+                                        <td>TOTAL</td>
+                                        <td></td>
+                                        <td>{{ boxScore.home.team.pts }}</td>
+                                        <td>{{ boxScore.home.team.reb }}</td>
+                                        <td>{{ boxScore.home.team.ast }}</td>
+                                        <td>{{ boxScore.home.team.stl }}</td>
+                                        <td>{{ boxScore.home.team.blk }}</td>
+                                        <td>{{ boxScore.home.team.to }}</td>
+                                        <td>{{ boxScore.home.team.pf }}</td>
+                                        <td>{{ boxScore.home.team.fg }}</td>
+                                        <td>{{ boxScore.home.team['3pt'] }}</td>
+                                        <td>{{ boxScore.home.team.ft }}</td>
+                                        <td></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Team Summary -->
+                <div class="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <h4 class="text-gray-400 text-sm mb-2">Estatísticas de Time</h4>
+                        <div class="grid grid-cols-2 gap-2 text-sm">
+                            <div><span class="text-gray-400">FG%:</span> <span class="font-medium">{{ boxScore.summary.home_fg_pct }}%</span></div>
+                            <div><span class="text-gray-400">3PT%:</span> <span class="font-medium">{{ boxScore.summary.home_3p_pct }}%</span></div>
+                            <div><span class="text-gray-400">FT%:</span> <span class="font-medium">{{ boxScore.summary.home_ft_pct }}%</span></div>
+                            <div><span class="text-gray-400">Rebotes:</span> <span class="font-medium">{{ boxScore.summary.home_reb }}</span></div>
+                            <div><span class="text-gray-400">Assist:</span> <span class="font-medium">{{ boxScore.summary.home_ast }}</span></div>
+                            <div><span class="text-gray-400">TO:</span> <span class="font-medium">{{ boxScore.summary.home_to }}</span></div>
+                            <div><span class="text-gray-400">Faltas:</span> <span class="font-medium">{{ boxScore.summary.home_pf }}</span></div>
+                            <div><span class="text-gray-400">Pace:</span> <span class="font-medium">{{ boxScore.summary.pace }}</span></div>
+                        </div>
+                    </div>
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <h4 class="text-gray-400 text-sm mb-2">Estatísticas de Time</h4>
+                        <div class="grid grid-cols-2 gap-2 text-sm">
+                            <div><span class="text-gray-400">FG%:</span> <span class="font-medium">{{ boxScore.summary.away_fg_pct }}%</span></div>
+                            <div><span class="text-gray-400">3PT%:</span> <span class="font-medium">{{ boxScore.summary.away_3p_pct }}%</span></div>
+                            <div><span class="text-gray-400">FT%:</span> <span class="font-medium">{{ boxScore.summary.away_ft_pct }}%</span></div>
+                            <div><span class="text-gray-400">Rebotes:</span> <span class="font-medium">{{ boxScore.summary.away_reb }}</span></div>
+                            <div><span class="text-gray-400">Assist:</span> <span class="font-medium">{{ boxScore.summary.away_ast }}</span></div>
+                            <div><span class="text-gray-400">TO:</span> <span class="font-medium">{{ boxScore.summary.away_to }}</span></div>
+                            <div><span class="text-gray-400">Faltas:</span> <span class="font-medium">{{ boxScore.summary.away_pf }}</span></div>
+                            <div><span class="text-gray-400">Pace:</span> <span class="font-medium">{{ boxScore.summary.pace }}</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Play-by-Play -->
+            <div x-show="activeTab === 'pbp'" x-transition class="overflow-y-auto max-h-[600px]">
+                <div class="space-y-2">
+                    <template x-for="play in playByPlay" :key="play.quarter + '_' + play.time + '_' + play.description">
+                        <div class="p-3 rounded-lg border border-gray-700 hover:bg-darkpanel transition-colors" :class="play.points > 0 ? 'border-green-500/30 bg-green-500/5' : (play.play_type === 'turnover' ? 'border-red-500/30 bg-red-500/5' : (play.play_type === 'defensive' ? 'border-orange-500/30 bg-orange-500/5' : ''))">
+                            <div class="flex items-start space-x-3">
+                                <div class="flex-shrink-0 w-24 text-right text-gray-400 text-sm font-mono">
+                                    Q{{ play.quarter }} {{ play.time }}
+                                </div>
+                                <div class="flex-1">
+                                    <p class="text-white">{{ play.description }}</p>
+                                </div>
+                                <div class="flex-shrink-0 flex items-center space-x-2">
+                                    <template x-if="play.points > 0">
+                                        <span class="text-primary font-bold text-lg">+{{ play.points }}</span>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                    <div x-show="playByPlay.length === 0" class="text-center text-gray-400 py-8">
+                        <i class="fas fa-list text-4xl mb-2 opacity-50"></i>
+                        <p>Nenhum play-by-play disponível</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Shot Chart -->
+            <div x-show="activeTab === 'shotchart'" x-transition>
+                <div class="bg-darkpanel rounded-lg p-4">
+                    <canvas id="shot-chart-canvas" width="800" height="600"></canvas>
+                </div>
+                <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <h4 class="text-gray-400 mb-2">Arremessos - Casa</h4>
+                        <div class="space-y-1 text-sm">
+                            <div class="flex justify-between"><span>Total:</span><span class="font-medium" x-text="shotChart.home.total"></span></div>
+                            <div class="flex justify-between"><span>Convertidos:</span><span class="font-medium text-green-400" x-text="shotChart.home.made"></span></div>
+                            <div class="flex justify-between"><span>%:</span><span class="font-medium" x-text="shotChart.home.pct + '%'"></span></div>
+                        </div>
+                    </div>
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <h4 class="text-gray-400 mb-2">Arremessos - Visitante</h4>
+                        <div class="space-y-1 text-sm">
+                            <div class="flex justify-between"><span>Total:</span><span class="font-medium" x-text="shotChart.away.total"></span></div>
+                            <div class="flex justify-between"><span>Convertidos:</span><span class="font-medium text-green-400" x-text="shotChart.away.made"></span></div>
+                            <div class="flex justify-between"><span>%:</span><span class="font-medium" x-text="shotChart.away.pct + '%'"></span></div>
+                        </div>
+                    </div>
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <h4 class="text-gray-400 mb-2">Por Zona - Casa</h4>
+                        <div class="space-y-1 text-sm" x-data="{ zones: shotChart.home.zones }">
+                            <template x-for="(val, zone) in zones" :key="zone">
+                                <div class="flex justify-between"><span x-text="zone"></span><span class="font-medium" x-text="val.made + '/' + val.att + ' (' + val.pct + '%)'"></span></div>
+                            </template>
+                        </div>
+                    </div>
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <h4 class="text-gray-400 mb-2">Por Zona - Visitante</h4>
+                        <div class="space-y-1 text-sm" x-data="{ zones: shotChart.away.zones }">
+                            <template x-for="(val, zone) in zones" :key="zone">
+                                <div class="flex justify-between"><span x-text="zone"></span><span class="font-medium" x-text="val.made + '/' + val.att + ' (' + val.pct + '%)'"></span></div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Momentum -->
+            <div x-show="activeTab === 'momentum'" x-transition>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Home Momentum -->
+                    <div class="bg-darkpanel rounded-lg p-6">
+                        <h3 class="text-lg font-semibold mb-4 flex items-center space-x-2">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + game.home_team.primary_color">
+                                <span :style="'color: ' + game.home_team.secondary_color">{{ game.home_team.abbreviation }}</span>
+                            </div>
+                            <span>{{ game.home_team.name }}</span>
+                        </h3>
+                        <div class="space-y-4">
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span>Momentum</span>
+                                    <span class="font-medium" x-text="momentum.home.team_value.toFixed(2)"></span>
+                                </div>
+                                <div class="h-3 bg-gray-700 rounded-full overflow-hidden">
+                                    <div class="h-full bg-gradient-to-r from-red-500 via-yellow-500 to-green-500 rounded-full transition-all duration-500" :style="'width: ' + ((momentum.home.team_value + 1) * 50) + '%'"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span>Energia da Torcida</span>
+                                    <span class="font-medium" x-text="(momentum.home.crowd_energy * 100).toFixed(0) + '%'"></span>
+                                </div>
+                                <div class="h-3 bg-gray-700 rounded-full overflow-hidden">
+                                    <div class="h-full bg-yellow-500 rounded-full transition-all duration-500" :style="'width: ' + (momentum.home.crowd_energy * 100) + '%'"></div>
+                                </div>
+                            </div>
+                            <div class="p-3 rounded-lg" :class="momentum.home.current_run >= 6 ? 'bg-green-500/20 border border-green-500/30' : 'bg-gray-700/30'">
+                                <div class="flex justify-between">
+                                    <span class="font-medium">Run Atual</span>
+                                    <span class="font-bold text-xl" :class="momentum.home.current_run >= 6 ? 'text-green-400' : ''" x-text="momentum.home.current_run + '-0'"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Away Momentum -->
+                    <div class="bg-darkpanel rounded-lg p-6">
+                        <h3 class="text-lg font-semibold mb-4 flex items-center space-x-2">
+                            <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + game.away_team.primary_color">
+                                <span :style="'color: ' + game.away_team.secondary_color">{{ game.away_team.abbreviation }}</span>
+                            </div>
+                            <span>{{ game.away_team.name }}</span>
+                        </h3>
+                        <div class="space-y-4">
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span>Momentum</span>
+                                    <span class="font-medium" x-text="momentum.away.team_value.toFixed(2)"></span>
+                                </div>
+                                <div class="h-3 bg-gray-700 rounded-full overflow-hidden">
+                                    <div class="h-full bg-gradient-to-r from-red-500 via-yellow-500 to-green-500 rounded-full transition-all duration-500" :style="'width: ' + ((momentum.away.team_value + 1) * 50) + '%'"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span>Energia da Torcida</span>
+                                    <span class="font-medium" x-text="(momentum.away.crowd_energy * 100).toFixed(0) + '%'"></span>
+                                </div>
+                                <div class="h-3 bg-gray-700 rounded-full overflow-hidden">
+                                    <div class="h-full bg-yellow-500 rounded-full transition-all duration-500" :style="'width: ' + (momentum.away.crowd_energy * 100) + '%'"></div>
+                                </div>
+                            </div>
+                            <div class="p-3 rounded-lg" :class="momentum.away.current_run >= 6 ? 'bg-green-500/20 border border-green-500/30' : 'bg-gray-700/30'">
+                                <div class="flex justify-between">
+                                    <span class="font-medium">Run Atual</span>
+                                    <span class="font-bold text-xl" :class="momentum.away.current_run >= 6 ? 'text-green-400' : ''" x-text="momentum.away.current_run + '-0'"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Key Players Momentum -->
+                    <div class="md:col-span-2">
+                        <h3 class="text-lg font-semibold mb-4">Momentum dos Jogadores</h3>
+                        <div class="overflow-x-auto">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Jogador</th>
+                                        <th>Time</th>
+                                        <th>Momentum</th>
+                                        <th>Confiança</th>
+                                        <th>Streak</th>
+                                        <th>Modificador</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template x-for="(player, key) in momentum.players" :key="key">
+                                        <tr>
+                                            <td class="font-medium">{{ key }}</td>
+                                            <td><!-- Team would need to be in data --></td>
+                                            <td>
+                                                <div class="h-2 bg-gray-700 rounded-full w-32 overflow-hidden">
+                                                    <div class="h-full bg-gradient-to-r from-red-500 via-yellow-500 to-green-500 rounded-full" :style="'width: ' + ((player.value + 1) * 50) + '%'"></div>
+                                                </div>
+                                            </td>
+                                            <td x-text="(player.confidence * 100).toFixed(0) + '%'"></td>
+                                            <td>
+                                                <span :class="player.hot_streak >= 3 ? 'text-green-400' : (player.cold_streak >= 3 ? 'text-red-400' : '')">
+                                                    <template x-if="player.hot_streak >= 3">🔥 +{{ player.hot_streak }}</template>
+                                                    <template x-if="player.cold_streak >= 3">❄️ -{{ player.cold_streak }}</template>
+                                                    <template x-if="player.hot_streak < 3 && player.cold_streak < 3">—</template>
+                                                </span>
+                                            </td>
+                                            <td :class="player.modifier > 0 ? 'text-green-400' : (player.modifier < 0 ? 'text-red-400' : '')" class="font-mono" x-text="(player.modifier * 100).toFixed(1) + '%'"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<style>
+.tab-btn {
+    @apply border-b-2 border-transparent text-gray-400 hover:text-white transition-colors;
+}
+.tab-active {
+    @apply border-primary text-primary;
+}
+.tab-inactive {
+    @apply border-transparent;
+}
+</style>
+<script>
+function gameView(gameId) {
+    return {
+        gameId: gameId,
+        quarter: 4,
+        timeRemaining: "00:00",
+        homeScore: {{ game.home_score }},
+        awayScore: {{ game.away_score }},
+        possession: false,
+        shotClock: 0,
+        scoreDisplay: "{{ game.away_score }} - {{ game.home_score }}",
+        possessionText: "Fim de Jogo",
+        awayRecord: "",
+        homeRecord: "",
+        boxScore: {{ box_score | tojson }},
+        playByPlay: {{ play_by_play | tojson }},
+        momentum: {{ momentum | tojson }},
+        shotChart: { home: { total: 0, made: 0, pct: 0, zones: {} }, away: { total: 0, made: 0, pct: 0, zones: {} }},
+
+        async loadGame() {
+            try {
+                // Carregar shot chart via API
+                const response = await fetch(`/api/games/${this.gameId}/shot-chart`);
+                if (response.ok) {
+                    const data = await response.json();
+                    this.shotChart = data;
+                    this.renderShotChart();
+                }
+            } catch (e) {
+                console.error('Erro ao carregar shot chart:', e);
+            }
+        },
+
+        renderShotChart() {
+            const canvas = document.getElementById('shot-chart-canvas');
+            if (!canvas) return;
+
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+
+            // Limpar
+            ctx.clearRect(0, 0, width, height);
+
+            // Desenhar quadra (metade ofensiva)
+            this.drawCourt(ctx, width, height);
+
+            // Plotar arremessos
+            this.plotShots(ctx, width, height);
+        },
+
+        drawCourt(ctx, w, h) {
+            const cx = w / 2;
+            const cy = h * 0.85; // Base da quadra
+            const scale = Math.min(w, h) / 100; // Escala
+
+            ctx.strokeStyle = '#34495E';
+            ctx.lineWidth = 2;
+            ctx.fillStyle = '#1A1A2E';
+
+            // Linha de fundo
+            ctx.beginPath();
+            ctx.moveTo(w * 0.1, cy);
+            ctx.lineTo(w * 0.9, cy);
+            ctx.stroke();
+
+            // Linhas laterais
+            ctx.beginPath();
+            ctx.moveTo(w * 0.1, cy);
+            ctx.lineTo(w * 0.1, h * 0.15);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(w * 0.9, cy);
+            ctx.lineTo(w * 0.9, h * 0.15);
+            ctx.stroke();
+
+            // Garrafão
+            const paintWidth = w * 0.32;
+            const paintLeft = cx - paintWidth / 2;
+            const paintTop = cy - h * 0.45;
+
+            ctx.beginPath();
+            ctx.rect(paintLeft, paintTop, paintWidth, h * 0.45);
+            ctx.stroke();
+
+            // Círculo central (topo)
+            ctx.beginPath();
+            ctx.arc(cx, paintTop, paintWidth / 2, 0, Math.PI);
+            ctx.stroke();
+
+            // Linha de lance livre
+            ctx.beginPath();
+            ctx.moveTo(paintLeft, paintTop + h * 0.28);
+            ctx.lineTo(paintLeft + paintWidth, paintTop + h * 0.28);
+            ctx.stroke();
+
+            // Círculo de lance livre
+            ctx.beginPath();
+            ctx.arc(cx, paintTop + h * 0.28, paintWidth / 2, 0, Math.PI, true);
+            ctx.stroke();
+
+            // Linha de 3 pontos (arco)
+            ctx.beginPath();
+            const threeRadius = w * 0.42;
+            ctx.arc(cx, cy, threeRadius, Math.PI * 0.1, Math.PI * 0.9);
+            ctx.stroke();
+
+            // Aro
+            ctx.beginPath();
+            ctx.arc(cx, cy - 15 * scale, 8 * scale, 0, Math.PI * 2);
+            ctx.strokeStyle = '#E67E22';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // Tabuleiro
+            ctx.beginPath();
+            ctx.moveTo(cx - 30 * scale, cy - 20 * scale);
+            ctx.lineTo(cx + 30 * scale, cy - 20 * scale);
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        },
+
+        plotShots(ctx, w, h) {
+            const cx = w / 2;
+            const cy = h * 0.85;
+            const scale = Math.min(w, h) / 100;
+
+            // Shots do time da casa (verde)
+            this.shotChart.home.shots?.forEach(shot => {
+                const x = cx + (shot.x || 0) * scale * 1.5;
+                const y = cy - (shot.y || 0) * scale * 0.5;
+
+                ctx.beginPath();
+                ctx.arc(x, y, 6, 0, Math.PI * 2);
+                ctx.fillStyle = shot.made ? '#27AE60' : '#E74C3C';
+                ctx.fill();
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            });
+
+            // Shots do time visitante (azul)
+            this.shotChart.away.shots?.forEach(shot => {
+                const x = cx + (shot.x || 0) * scale * 1.5;
+                const y = cy - (shot.y || 0) * scale * 0.5;
+
+                ctx.beginPath();
+                ctx.arc(x, y, 6, 0, Math.PI * 2);
+                ctx.fillStyle = shot.made ? '#3498DB' : '#E74C3C';
+                ctx.fill();
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            });
+
+            // Legenda
+            ctx.font = '12px Inter';
+            ctx.fillStyle = '#27AE60';
+            ctx.fillText('● Casa (convertido)', 20, 30);
+            ctx.fillStyle = '#3498DB';
+            ctx.fillText('● Visitante (convertido)', 20, 50);
+            ctx.fillStyle = '#E74C3C';
+            ctx.fillText('● Errado', 20, 70);
+        }
+    }
+}
+</script>
+{% endblock %}

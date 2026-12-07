@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+
+{% block title %}Jogos - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="gamesList()" x-init="loadGames()">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 animate-fade-in">
+        <div>
+            <h1 class="text-3xl font-bold text-white">Jogos</h1>
+            <p class="text-gray-400 mt-1">Histórico de partidas simuladas</p>
+        </div>
+        <a href="/simulation" class="btn-primary px-6 py-3 rounded-lg font-medium flex items-center space-x-2 mt-4 sm:mt-0">
+            <i class="fas fa-plus"></i>
+            <span>Novo Jogo</span>
+        </a>
+    </div>
+
+    <!-- Filters -->
+    <div class="bg-darkcard rounded-xl border border-gray-700 p-4 mb-6 animate-fade-in">
+        <div class="flex flex-col sm:flex-row gap-4">
+            <div class="flex-1">
+                <label class="block text-sm text-gray-400 mb-1">Filtrar por Time</label>
+                <select x-model="filterTeam" @change="loadGames()" class="input-field w-full">
+                    <option value="">Todos os times</option>
+                    <template x-for="team in teams" :key="team.id">
+                        <option :value="team.id">{{ team.abbreviation }} - {{ team.name }}</option>
+                    </template>
+                </select>
+            </div>
+            <div class="flex-1">
+                <label class="block text-sm text-gray-400 mb-1">Status</label>
+                <select x-model="filterStatus" @change="loadGames()" class="input-field w-full">
+                    <option value="">Todos</option>
+                    <option value="final">Finalizados</option>
+                    <option value="scheduled">Agendados</option>
+                </select>
+            </div>
+            <div class="flex-1">
+                <label class="block text-sm text-gray-400 mb-1">Modo</label>
+                <select x-model="filterMode" @change="loadGames()" class="input-field w-full">
+                    <option value="">Todos</option>
+                    <option value="QUICK">Jogo Rápido</option>
+                    <option value="SEASON">Temporada</option>
+                    <option value="PLAYOFFS">Playoffs</option>
+                    <option value="FRIENDLY">Amistoso</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Games Table -->
+    <div class="bg-darkcard rounded-xl border border-gray-700 overflow-hidden animate-fade-in" x-show="!loading">
+        <div class="overflow-x-auto">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th class="w-40">Data</th>
+                        <th>Partida</th>
+                        <th class="w-32">Placar</th>
+                        <th class="w-24">Modo</th>
+                        <th class="w-28">Status</th>
+                        <th class="w-32">MVP</th>
+                        <th class="w-20">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template x-for="game in games" :key="game.id">
+                        <tr>
+                            <td class="text-sm">
+                                <div>{{ new Date(game.played_at).toLocaleDateString('pt-BR') }}</div>
+                                <div class="text-gray-400 text-xs">{{ new Date(game.played_at).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'}) }}</div>
+                            </td>
+                            <td>
+                                <div class="flex items-center space-x-3">
+                                    <div class="flex items-center space-x-2">
+                                        <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + game.away_team.primary_color">
+                                            <span :style="'color: ' + game.away_team.secondary_color">{{ game.away_team.abbreviation }}</span>
+                                        </div>
+                                        <span>{{ game.away_team.name }}</span>
+                                    </div>
+                                    <span class="text-gray-400">@</span>
+                                    <div class="flex items-center space-x-2">
+                                        <span>{{ game.home_team.name }}</span>
+                                        <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + game.home_team.primary_color">
+                                            <span :style="'color: ' + game.home_team.secondary_color">{{ game.home_team.abbreviation }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="font-mono text-lg">
+                                <span x-text="game.away_score + ' - ' + game.home_score"></span>
+                            </td>
+                            <td>
+                                <span class="px-2 py-1 rounded text-xs font-medium" :class="getModeClass(game.mode)">
+                                    <span x-text="getModeLabel(game.mode)"></span>
+                                </span>
+                            </td>
+                            <td>
+                                <span class="px-2 py-1 rounded text-xs font-medium" :class="game.home_score > 0 || game.away_score > 0 ? 'bg-green-500/20 text-green-400' : 'bg-yellow-500/20 text-yellow-400'">
+                                    <span x-text="game.home_score > 0 || game.away_score > 0 ? 'Finalizado' : 'Agendado'"></span>
+                                </span>
+                            </td>
+                            <td>
+                                <template x-if="game.mvp_player">
+                                    <span class="text-sm">{{ game.mvp_player }}</span>
+                                </template>
+                                <template x-if="!game.mvp_player">
+                                    <span class="text-gray-400 text-sm">—</span>
+                                </template>
+                            </td>
+                            <td>
+                                <a :href="'/game/' + game.id" class="btn-secondary px-3 py-1 rounded text-sm">Ver</a>
+                            </td>
+                        </tr>
+                    </template>
+                    <tr x-show="games.length === 0">
+                        <td colspan="7" class="text-center py-12 text-gray-400">
+                            <i class="fas fa-basketball-ball text-4xl mb-2 opacity-50"></i>
+                            <p>Nenhum jogo encontrado</p>
+                            <a href="/simulation" class="text-primary mt-2 inline-block">Simular primeiro jogo</a>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="p-4 border-t border-gray-700 flex items-center justify-between">
+            <div class="text-sm text-gray-400">
+                Página <span x-text="page"></span> de <span x-text="totalPages"></span>
+            </div>
+            <div class="flex space-x-2">
+                <button @click="prevPage()" :disabled="page <= 1" class="btn-secondary px-4 py-2 rounded-lg text-sm" :class="{ 'opacity-50 cursor-not-allowed': page <= 1 }">
+                    <i class="fas fa-chevron-left"></i> Anterior
+                </button>
+                <button @click="nextPage()" :disabled="page >= totalPages" class="btn-primary px-4 py-2 rounded-lg text-sm" :class="{ 'opacity-50 cursor-not-allowed': page >= totalPages }">
+                    Próxima <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading -->
+    <div x-show="loading" class="bg-darkcard rounded-xl border border-gray-700 p-8 animate-pulse">
+        <div class="space-y-4">
+            <template x-for="i in 5">
+                <div class="h-16 bg-darkpanel rounded-lg"></div>
+            </template>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function gamesList() {
+    return {
+        loading: true,
+        games: [],
+        teams: [],
+        page: 1,
+        perPage: 20,
+        totalPages: 1,
+        filterTeam: '',
+        filterStatus: '',
+        filterMode: '',
+
+        async loadGames() {
+            this.loading = true;
+            try {
+                const params = new URLSearchParams();
+                params.append('limit', this.perPage);
+                params.append('offset', (this.page - 1) * this.perPage);
+                if (this.filterTeam) params.append('team_id', this.filterTeam);
+                if (this.filterStatus) params.append('status', this.filterStatus);
+                if (this.filterMode) params.append('mode', this.filterMode);
+
+                const [gamesRes, teamsRes] = await Promise.all([
+                    fetch(`/api/games/?${params.toString()}`),
+                    fetch('/api/teams/'),
+                ]);
+
+                if (gamesRes.ok) {
+                    const data = await gamesRes.json();
+                    this.games = data;
+                }
+                if (teamsRes.ok) {
+                    this.teams = await teamsRes.json();
+                }
+
+                // Estimar total pages (simplificado)
+                this.totalPages = Math.max(1, Math.ceil(this.games.length / this.perPage));
+                this.loading = false;
+            } catch (e) {
+                console.error('Erro ao carregar jogos:', e);
+                this.loading = false;
+                showToast('Erro ao carregar jogos', 'error');
+            }
+        },
+
+        prevPage() {
+            if (this.page > 1) {
+                this.page--;
+                this.loadGames();
+            }
+        },
+
+        nextPage() {
+            if (this.page < this.totalPages) {
+                this.page++;
+                this.loadGames();
+            }
+        },
+
+        getModeClass(mode) {
+            const classes = {
+                'QUICK': 'bg-orange-500/20 text-orange-400',
+                'SEASON': 'bg-blue-500/20 text-blue-400',
+                'PLAYOFFS': 'bg-purple-500/20 text-purple-400',
+                'FRIENDLY': 'bg-green-500/20 text-green-400',
+            };
+            return classes[mode] || 'bg-gray-500/20 text-gray-400';
+        },
+
+        getModeLabel(mode) {
+            const labels = {
+                'QUICK': 'Jogo Rápido',
+                'SEASON': 'Temporada',
+                'PLAYOFFS': 'Playoffs',
+                'FRIENDLY': 'Amistoso',
+            };
+            return labels[mode] || mode;
+        }
+    }
+}
+</script>
+{% endblock %}

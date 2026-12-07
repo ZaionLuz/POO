@@ -1,0 +1,545 @@
+{% extends "base.html" %}
+
+{% block title %}Simulação - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="simulationSetup()" x-init="loadData()">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 animate-fade-in">
+        <div>
+            <h1 class="text-3xl font-bold text-white">Nova Simulação</h1>
+            <p class="text-gray-400 mt-1">Configure e execute uma partida</p>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left Panel: Team Selection -->
+        <div class="lg:col-span-2 space-y-6">
+            <!-- Team Selection -->
+            <div class="bg-darkcard rounded-xl border border-gray-700 p-6 animate-fade-in">
+                <h2 class="text-lg font-semibold mb-4">Selecionar Times</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Away Team -->
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-2">Time Visitante</label>
+                        <select x-model="awayTeamId" @change="loadTeamPreview('away')" class="input-field w-full mb-4">
+                            <option value="">Selecione um time</option>
+                            {% raw %}
+                            <template x-for="team in teams" :key="team.id">
+                                <option :value="team.id" x-text="team.abbreviation + ' - ' + team.name"></option>
+                            </template>
+                            {% endraw %}
+                        </select>
+                        <div x-show="awayPreview" class="bg-darkpanel rounded-lg p-4">
+                            <div class="flex items-center space-x-3 mb-3">
+                                <div class="w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold" :style="'background: ' + awayPreview.primary_color">
+                                    <span :style="'color: ' + awayPreview.secondary_color" x-text="awayPreview.abbreviation"></span>
+                                </div>
+                                <div>
+                                    <p class="font-semibold" x-text="awayPreview.name"></p>
+                                    <p class="text-sm text-gray-400" x-text="awayPreview.city + ' • OVR: ' + awayPreview.overall"></p>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-5 gap-2 text-sm">
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-primary font-bold" x-text="awayPreview.off_rating"></div><div class="text-xs text-gray-400">Of.</div></div>
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-red-400 font-bold" x-text="awayPreview.def_rating"></div><div class="text-xs text-gray-400">Def.</div></div>
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-yellow-400 font-bold" x-text="awayPreview.pace"></div><div class="text-xs text-gray-400">Pace</div></div>
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-green-400 font-bold" x-text="awayPreview.three_rate"></div><div class="text-xs text-gray-400">3PT%</div></div>
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-blue-400 font-bold" x-text="awayPreview.inside_rate"></div><div class="text-xs text-gray-400">Inside%</div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Home Team -->
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-2">Time da Casa</label>
+                        <select x-model="homeTeamId" @change="loadTeamPreview('home')" class="input-field w-full mb-4">
+                            <option value="">Selecione um time</option>
+                            {% raw %}
+                            <template x-for="team in teams" :key="team.id">
+                                <option :value="team.id" x-text="team.abbreviation + ' - ' + team.name"></option>
+                            </template>
+                            {% endraw %}
+                        </select>
+                        <div x-show="homePreview" class="bg-darkpanel rounded-lg p-4">
+                            <div class="flex items-center space-x-3 mb-3">
+                                <div class="w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold" :style="'background: ' + homePreview.primary_color">
+                                    <span :style="'color: ' + homePreview.secondary_color" x-text="homePreview.abbreviation"></span>
+                                </div>
+                                <div>
+                                    <p class="font-semibold" x-text="homePreview.name"></p>
+                                    <p class="text-sm text-gray-400" x-text="homePreview.city + ' • OVR: ' + homePreview.overall"></p>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-5 gap-2 text-sm">
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-primary font-bold" x-text="homePreview.off_rating"></div><div class="text-xs text-gray-400">Of.</div></div>
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-red-400 font-bold" x-text="homePreview.def_rating"></div><div class="text-xs text-gray-400">Def.</div></div>
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-yellow-400 font-bold" x-text="homePreview.pace"></div><div class="text-xs text-gray-400">Pace</div></div>
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-green-400 font-bold" x-text="homePreview.three_rate"></div><div class="text-xs text-gray-400">3PT%</div></div>
+                                <div class="text-center p-2 bg-gray-700 rounded"><div class="text-blue-400 font-bold" x-text="homePreview.inside_rate"></div><div class="text-xs text-gray-400">Inside%</div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Swap Button -->
+                <div class="text-center my-4">
+                    <button @click="swapTeams()" class="btn-secondary px-4 py-2 rounded-lg" :disabled="!awayTeamId || !homeTeamId">
+                        <i class="fas fa-exchange-alt mr-2"></i>Inverter Times
+                    </button>
+                </div>
+            </div>
+
+            <!-- Configuration Presets -->
+            <div class="bg-darkcard rounded-xl border border-gray-700 p-6 animate-fade-in">
+                <h2 class="text-lg font-semibold mb-4">Presets de Configuração</h2>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {% raw %}
+                    <template x-for="preset in presets" :key="preset.key">
+                        <button @click="applyPreset(preset.key)" :class="selectedPreset === preset.key ? 'border-primary bg-primary/10' : 'border-gray-700 hover:border-primary/50'" class="preset-card p-4 rounded-lg border transition-colors">
+                            <div class="font-semibold text-white" x-text="preset.name"></div>
+                            <div class="text-xs text-gray-400 mt-1" x-text="preset.description"></div>
+                            <div class="mt-2 text-xs text-gray-500" x-text="'Q' + preset.config.quarter_length + 'min • ' + preset.config.shot_clock + 's shot clock'"></div>
+                        </button>
+                    </template>
+                    {% endraw %}
+                </div>
+            </div>
+
+            <!-- Advanced Configuration -->
+            <div class="bg-darkcard rounded-xl border border-gray-700 p-6 animate-fade-in">
+                <h2 class="text-lg font-semibold mb-4">Configurações Avançadas</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Duração do Quarto (min)</label>
+                        <input type="number" x-model.number="config.quarter_length" min="5" max="12" step="1" class="input-field w-full">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Shot Clock (seg)</label>
+                        <input type="number" x-model.number="config.shot_clock" min="14" max="30" step="1" class="input-field w-full">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Duração Prorrogação (min)</label>
+                        <input type="number" x-model.number="config.overtime_length" min="3" max="5" step="1" class="input-field w-full">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Vantagem Casa</label>
+                        <input type="range" x-model.number="config.home_court_advantage" min="0" max="0.15" step="0.01" class="w-full">
+                        <div class="text-sm text-gray-400 mt-1" x-text="(config.home_court_advantage * 100).toFixed(0) + '%'"></div>
+                    </div>
+                </div>
+
+                <div class="mt-4 space-y-3">
+                    <label class="flex items-center space-x-3 cursor-pointer">
+                        <input type="checkbox" x-model="config.enable_fatigue" class="w-4 h-4 text-primary border-gray-700 rounded focus:ring-primary">
+                        <span class="text-sm">Fadiga de Jogadores</span>
+                    </label>
+                    <label class="flex items-center space-x-3 cursor-pointer">
+                        <input type="checkbox" x-model="config.enable_injuries" class="w-4 h-4 text-primary border-gray-700 rounded focus:ring-primary">
+                        <span class="text-sm">Lesões</span>
+                    </label>
+                    <label class="flex items-center space-x-3 cursor-pointer">
+                        <input type="checkbox" x-model="config.enable_momentum" class="w-4 h-4 text-primary border-gray-700 rounded focus:ring-primary">
+                        <span class="text-sm">Momentum Psicológico</span>
+                    </label>
+                </div>
+
+                <div class="mt-4">
+                    <label class="block text-sm text-gray-400 mb-1">Dificuldade</label>
+                    <select x-model="config.difficulty" class="input-field w-full md:w-48">
+                        <option value="easy">Fácil</option>
+                        <option value="normal">Normal</option>
+                        <option value="hard">Difícil</option>
+                        <option value="simulation">Simulação</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Actions & Preview -->
+        <div class="space-y-6">
+            <!-- Quick Simulate -->
+            <div class="bg-darkcard rounded-xl border border-gray-700 p-6 animate-fade-in sticky top-24" style="max-height: calc(100vh - 100px);">
+                <h2 class="text-lg font-semibold mb-4">Simular</h2>
+
+                <div x-show="!simulating" class="space-y-4">
+                    <button @click="simulateGame()" :disabled="!canSimulate || simulating" class="btn-primary w-full py-4 text-lg font-semibold rounded-xl" :class="{ 'opacity-50 cursor-not-allowed': !canSimulate || simulating }">
+                        <i class="fas fa-play-circle mr-2"></i>Simular Partida Completa
+                    </button>
+
+                    <button @click="simulateQuick()" :disabled="!canSimulate || simulating" class="btn-secondary w-full py-3 rounded-lg">
+                        <i class="fas fa-bolt mr-2"></i>Simulação Rápida (sem detalhes)
+                    </button>
+
+                    <div class="pt-4 border-t border-gray-700">
+                        <p class="text-sm text-gray-400 text-center mb-3">Ou use WebSocket para simulação ao vivo</p>
+                        <button @click="connectWebSocket()" :disabled="!canSimulate || wsConnected" class="btn-secondary w-full py-2 rounded-lg" :class="{ 'opacity-50': !canSimulate || wsConnected }">
+                            <i class="fas fa-satellite-dish mr-2"></i><span x-text="wsConnected ? 'Conectado' : 'Conectar WebSocket'"></span>
+                        </button>
+                    </div>
+                </div>
+
+                <div x-show="simulating" class="space-y-4">
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="font-medium">Simulando...</span>
+                            <span class="text-primary" x-text="simProgress + '%'"></span>
+                        </div>
+                        <div class="h-2 bg-gray-700 rounded-full overflow-hidden">
+                            <div class="h-full bg-primary rounded-full transition-all duration-300" :style="'width: ' + simProgress + '%'"></div>
+                        </div>
+                        <p class="text-sm text-gray-400 mt-2 text-center" x-text="simStatus"></p>
+                    </div>
+                    <button @click="cancelSimulation()" class="btn-danger w-full py-2 rounded-lg">
+                        <i class="fas fa-times mr-2"></i>Cancelar
+                    </button>
+                </div>
+
+                <!-- WebSocket Controls -->
+                <div x-show="wsConnected" class="mt-4 pt-4 border-t border-gray-700 space-y-2">
+                    <h4 class="text-sm font-medium text-gray-400">Controle ao Vivo</h4>
+                    <button @click="wsSend('next_play')" class="btn-primary w-full py-2 rounded-lg text-sm">
+                        <i class="fas fa-forward mr-2"></i>Próxima Jogada
+                    </button>
+                    <button @click="wsSend('simulate_quarter')" class="btn-secondary w-full py-2 rounded-lg text-sm">
+                        <i class="fas fa-clock mr-2"></i>Simular Quarto
+                    </button>
+                    <button @click="wsSend('simulate_game')" class="btn-secondary w-full py-2 rounded-lg text-sm">
+                        <i class="fas fa-fast-forward mr-2"></i>Simular Jogo Completo
+                    </button>
+                    <button @click="disconnectWebSocket()" class="btn-danger w-full py-2 rounded-lg text-sm">
+                        <i class="fas fa-plug mr-2"></i>Desconectar
+                    </button>
+                </div>
+
+                <!-- Live Game State -->
+                <div x-show="wsConnected && gameState" class="mt-4 pt-4 border-t border-gray-700">
+                    <h4 class="text-sm font-medium text-gray-400 mb-3">Estado do Jogo</h4>
+                    <div class="bg-darkpanel rounded-lg p-4">
+                        <div class="grid grid-cols-3 gap-2 text-center mb-3">
+                            <div>
+                                <div class="text-2xl font-bold text-primary" x-text="gameState.quarter"></div>
+                                <div class="text-xs text-gray-400">Quarto</div>
+                            </div>
+                            <div>
+                                <div class="text-2xl font-bold text-white font-mono" x-text="gameState.time_remaining"></div>
+                                <div class="text-xs text-gray-400">Tempo</div>
+                            </div>
+                            <div>
+                                <div class="text-2xl font-bold" x-text="gameState.shot_clock + 's'"></div>
+                                <div class="text-xs text-gray-400">Shot Clock</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-center space-x-6">
+                            <div class="text-center">
+                                <div class="text-xl font-bold" :style="'color: ' + awayPreview?.primary_color" x-text="gameState.away_score"></div>
+                                <div class="text-xs text-gray-400" x-text="awayPreview?.abbreviation"></div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-xl font-bold" :style="'color: ' + homePreview?.primary_color" x-text="gameState.home_score"></div>
+                                <div class="text-xs text-gray-400" x-text="homePreview?.abbreviation"></div>
+                            </div>
+                        </div>
+                        <div class="text-center text-sm text-gray-400 mt-2" x-text="gameState.possession_text"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Result Modal -->
+    <div x-show="showResult" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0" class="fixed inset-0 z-50 flex items-center justify-center modal-overlay" @click.outside="showResult = false">
+        <div class="modal-content rounded-xl p-6 w-full max-w-4xl mx-4 animate-fade-in max-h-[80vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-bold">Resultado da Simulação</h3>
+                <button @click="showResult = false" class="text-gray-400 hover:text-white"><i class="fas fa-times text-xl"></i></button>
+            </div>
+
+            <div class="bg-darkpanel rounded-lg p-4 mb-4">
+                <div class="grid grid-cols-3 gap-4 items-center">
+                    <div class="text-center">
+                        <div class="text-4xl font-bold" :style="'color: ' + awayPreview?.primary_color" x-text="result.away_score"></div>
+                        <div x-text="awayPreview?.name"></div>
+                        <div class="text-sm text-gray-400" x-text="awayPreview?.abbreviation"></div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-4xl font-bold text-primary">VS</div>
+                        <div class="text-sm text-gray-400">Final</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-4xl font-bold" :style="'color: ' + homePreview?.primary_color" x-text="result.home_score"></div>
+                        <div x-text="homePreview?.name"></div>
+                        <div class="text-sm text-gray-400" x-text="homePreview?.abbreviation"></div>
+                    </div>
+                </div>
+
+                <div class="mt-4 text-center">
+                    <span class="px-3 py-1 bg-green-500/20 text-green-400 rounded text-sm font-medium" x-text="result.winner + ' venceu!'"></span>
+                    <template x-if="result.mvp">
+                        <span class="ml-3 px-3 py-1 bg-yellow-500/20 text-yellow-400 rounded text-sm font-medium" x-text="'MVP: ' + result.mvp"></span>
+                    </template>
+                </div>
+            </div>
+
+            <div class="flex space-x-3">
+                <a :href="'/game/' + result.game_id" class="btn-primary flex-1 text-center py-2">Ver Box Score</a>
+                <button @click="showResult = false" class="btn-secondary flex-1">Fechar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function simulationSetup() {
+    return {
+        teams: [],
+        awayTeamId: '',
+        homeTeamId: '',
+        awayPreview: null,
+        homePreview: null,
+        presets: {},
+        selectedPreset: 'simulation',
+        config: {
+            quarter_length: 12,
+            overtime_length: 5,
+            shot_clock: 24,
+            enable_fatigue: true,
+            enable_injuries: true,
+            enable_momentum: true,
+            home_court_advantage: 0.05,
+            difficulty: 'simulation',
+        },
+        simulating: false,
+        simProgress: 0,
+        simStatus: '',
+        wsConnected: false,
+        ws: null,
+        gameState: null,
+        showResult: false,
+        result: null,
+
+        async loadData() {
+            try {
+                const [teamsRes, presetsRes] = await Promise.all([
+                    fetch('/api/teams/'),
+                    fetch('/api/sim/config/presets'),
+                ]);
+
+                if (teamsRes.ok) this.teams = await teamsRes.json();
+                if (presetsRes.ok) {
+                    const data = await presetsRes.json();
+                    this.presets = data;
+                    this.applyPreset('simulation');
+                }
+            } catch (e) {
+                console.error('Erro ao carregar dados:', e);
+                showToast('Erro ao carregar times', 'error');
+            }
+        },
+
+        async loadTeamPreview(side) {
+            const teamId = side === 'away' ? this.awayTeamId : this.homeTeamId;
+            if (!teamId) return;
+
+            try {
+                const res = await fetch(`/api/teams/${teamId}/preview`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (side === 'away') this.awayPreview = data;
+                    else this.homePreview = data;
+                }
+            } catch (e) {
+                console.error('Erro ao carregar preview:', e);
+            }
+        },
+
+        swapTeams() {
+            const temp = this.awayTeamId;
+            this.awayTeamId = this.homeTeamId;
+            this.homeTeamId = temp;
+            const tempPreview = this.awayPreview;
+            this.awayPreview = this.homePreview;
+            this.homePreview = tempPreview;
+        },
+
+        applyPreset(key) {
+            const preset = this.presets[key];
+            if (preset) {
+                this.config = { ...this.config, ...preset.config };
+                this.selectedPreset = key;
+            }
+        },
+
+        get canSimulate() {
+            return this.awayTeamId && this.homeTeamId && this.awayTeamId !== this.homeTeamId;
+        },
+
+        async simulateGame() {
+            if (!this.canSimulate) return;
+
+            this.simulating = true;
+            this.simProgress = 0;
+            this.simStatus = 'Iniciando simulação...';
+
+            // Simular progresso
+            const progressInterval = setInterval(() => {
+                if (this.simProgress < 90) {
+                    this.simProgress += Math.random() * 15 + 5;
+                    this.simStatus = this.getProgressText(this.simProgress);
+                }
+            }, 300);
+
+            try {
+                const res = await fetch('/api/simulation/game', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        home_team_id: parseInt(this.homeTeamId),
+                        away_team_id: parseInt(this.awayTeamId),
+                        home_court: true,
+                        auto_simulate: true,
+                        config: this.config,
+                    }),
+                });
+
+                clearInterval(progressInterval);
+                this.simProgress = 100;
+                this.simStatus = 'Finalizando...';
+
+                if (res.ok) {
+                    const data = await res.json();
+                    this.result = data.game;
+                    this.showResult = true;
+                    showToast('Simulação concluída!', 'success');
+                } else {
+                    const err = await res.json();
+                    showToast(err.detail || 'Erro na simulação', 'error');
+                }
+            } catch (e) {
+                clearInterval(progressInterval);
+                showToast('Erro na simulação', 'error');
+            }
+
+            this.simulating = false;
+        },
+
+        async simulateQuick() {
+            if (!this.canSimulate) return;
+
+            this.simulating = true;
+            this.simProgress = 50;
+            this.simStatus = 'Simulação rápida...';
+
+            try {
+                const res = await fetch('/api/simulation/game', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        home_team_id: parseInt(this.homeTeamId),
+                        away_team_id: parseInt(this.awayTeamId),
+                        home_court: true,
+                        auto_simulate: true,
+                        config: { ...this.config, quarter_length: 5 },
+                    }),
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    this.result = data.game;
+                    this.showResult = true;
+                    showToast('Simulação rápida concluída!', 'success');
+                } else {
+                    showToast('Erro na simulação', 'error');
+                }
+            } catch (e) {
+                showToast('Erro na simulação', 'error');
+            }
+
+            this.simulating = false;
+        },
+
+        getProgressText(progress) {
+            if (progress < 20) return 'Configurando partida...';
+            if (progress < 40) return 'Simulando 1º quarto...';
+            if (progress < 60) return 'Simulando 2º quarto...';
+            if (progress < 80) return 'Simulando 2ª metade...';
+            return 'Finalizando...';
+        },
+
+        cancelSimulation() {
+            this.simulating = false;
+            this.simProgress = 0;
+        },
+
+        connectWebSocket() {
+            if (!this.canSimulate) return;
+
+            // Criar jogo primeiro via API rápida
+            fetch('/api/simulation/game', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    home_team_id: parseInt(this.homeTeamId),
+                    away_team_id: parseInt(this.awayTeamId),
+                    home_court: true,
+                    auto_simulate: false,
+                    config: this.config,
+                }),
+            })
+            .then(res => res.json())
+            .then(data => {
+                const gameId = data.game.id;
+                this.ws = new WebSocket(`ws://${window.location.host}/api/simulation/game/ws/${gameId}`);
+
+                this.ws.onopen = () => {
+                    this.wsConnected = true;
+                    showToast('Conectado ao jogo ao vivo!', 'success');
+                };
+
+                this.ws.onmessage = (event) => {
+                    const msg = JSON.parse(event.data);
+                    if (msg.type === 'state_update') {
+                        this.gameState = msg.state;
+                    } else if (msg.type === 'play_result') {
+                        this.gameState = msg.state;
+                        // Poderia mostrar notificação da jogada
+                    } else if (msg.type === 'game_end') {
+                        showToast('Jogo finalizado!', 'success');
+                        this.wsConnected = false;
+                    }
+                };
+
+                this.ws.onclose = () => {
+                    this.wsConnected = false;
+                    this.gameState = null;
+                };
+
+                this.ws.onerror = () => {
+                    showToast('Erro na conexão WebSocket', 'error');
+                    this.wsConnected = false;
+                };
+            })
+            .catch(() => showToast('Erro ao criar jogo', 'error'));
+        },
+
+        disconnectWebSocket() {
+            if (this.ws) {
+                this.ws.close();
+                this.ws = null;
+            }
+            this.wsConnected = false;
+            this.gameState = null;
+        },
+
+        wsSend(action) {
+            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                this.ws.send(JSON.stringify({ action }));
+            }
+        },
+    }
+}
+</script>
+{% endblock %}

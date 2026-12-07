@@ -1,0 +1,507 @@
+{% extends "base.html" %}
+
+{% block title %}Liga - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="leagueView()" x-init="loadData()">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 animate-fade-in">
+        <div>
+            <h1 class="text-3xl font-bold text-white">Modo Liga</h1>
+            <p class="text-gray-400 mt-1">Gerencie temporadas, playoffs e draft</p>
+        </div>
+        <div class="flex flex-wrap gap-3 mt-4 sm:mt-0">
+            {% raw %}
+            <template x-if="!season">
+                <button @click="showCreateSeason = true" class="btn-primary px-6 py-3 rounded-lg font-medium">
+                    <i class="fas fa-plus mr-2"></i>Criar Temporada
+                </button>
+            </template>
+            <template x-if="season">
+                <a href="/league/standings" class="btn-secondary px-4 py-2 rounded-lg">Classificação</a>
+                <a href="/league/schedule" class="btn-secondary px-4 py-2 rounded-lg">Calendário</a>
+                <a href="/league/transactions" class="btn-secondary px-4 py-2 rounded-lg">Transações</a>
+            </template>
+            {% endraw %}
+        </div>
+    </div>
+
+    <!-- No Season State -->
+    <div x-show="!season" x-transition class="text-center py-16 animate-fade-in">
+        <div class="bg-darkcard rounded-xl border border-gray-700 p-12 max-w-2xl mx-auto">
+            <i class="fas fa-trophy text-6xl text-primary/30 mb-4"></i>
+            <h2 class="text-2xl font-bold text-white mb-2">Nenhuma temporada ativa</h2>
+            <p class="text-gray-400 mb-6">Crie uma nova temporada para começar a jogar no modo liga com calendário, playoffs, draft e muito mais.</p>
+            <button @click="showCreateSeason = true" class="btn-primary px-8 py-3 rounded-lg text-lg">
+                <i class="fas fa-plus mr-2"></i>Criar Primeira Temporada
+            </button>
+        </div>
+    </div>
+
+    <!-- Season Active -->
+    <div x-show="season" x-transition>
+        <!-- Season Info & Controls -->
+        <div class="bg-darkcard rounded-xl border border-gray-700 p-6 mb-6 animate-fade-in">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-white" x-text="season.name"></h2>
+                    <div class="flex flex-wrap items-center space-x-4 mt-2 text-gray-400">
+                        <span x-text="season.year_start + '-' + season.year_end"></span>
+                        <span class="px-2 py-1 bg-primary/20 text-primary rounded text-sm font-medium" x-text="season.current_phase"></span>
+                        <span x-text="'Semana ' + season.current_week + ' / ' + season.games_per_team"></span>
+                        <span x-text="season.num_teams + ' times'"></span>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                    {% raw %}
+                    <template x-if="season.current_phase === 'preseason'">
+                        <button @click="startSeason()" class="btn-primary px-4 py-2 rounded-lg">
+                            <i class="fas fa-play mr-2"></i>Iniciar Temporada
+                        </button>
+                    </template>
+                    <template x-if="season.current_phase === 'regular'">
+                        <button @click="simulateWeek()" :disabled="simulatingWeek" class="btn-primary px-4 py-2 rounded-lg" :class="{ 'opacity-50': simulatingWeek }">
+                            <i class="fas fa-forward mr-2"></i><span x-text="simulatingWeek ? 'Simulando...' : 'Simular Semana'"></span>
+                        </button>
+                        <button @click="simulateSeason()" :disabled="simulatingSeason" class="btn-secondary px-4 py-2 rounded-lg" :class="{ 'opacity-50': simulatingSeason }">
+                            <i class="fas fa-fast-forward mr-2"></i><span x-text="simulatingSeason ? 'Simulando...' : 'Simular Temporada'"></span>
+                        </button>
+                    </template>
+                    <template x-if="season.current_phase === 'playoffs'">
+                        <button @click="startPlayoffs()" :disabled="simulatingPlayoffs" class="btn-primary px-4 py-2 rounded-lg" :class="{ 'opacity-50': simulatingPlayoffs }">
+                            <i class="fas fa-trophy mr-2"></i><span x-text="simulatingPlayoffs ? 'Rodando...' : 'Iniciar Playoffs'"></span>
+                        </button>
+                    </template>
+                    <template x-if="season.is_completed">
+                        <span class="px-4 py-2 bg-green-500/20 text-green-400 rounded-lg font-medium">
+                            <i class="fas fa-check-circle mr-2"></i>Temporada Concluída
+                        </span>
+                        <button @click="showCreateSeason = true" class="btn-secondary px-4 py-2 rounded-lg">
+                            <i class="fas fa-plus mr-2"></i>Nova Temporada
+                        </button>
+                    </template>
+                    {% endraw %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="bg-darkcard rounded-xl border border-gray-700 overflow-hidden">
+            <div class="border-b border-gray-700" x-data="{ activeTab: 'standings' }">
+                <nav class="flex -mb-px" role="tablist">
+                    <button @click="activeTab = 'standings'" :class="activeTab === 'standings' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">📊 Classificação</button>
+                    <button @click="activeTab = 'schedule'" :class="activeTab === 'schedule' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">📅 Calendário</button>
+                    <button @click="activeTab = 'leaders'" :class="activeTab === 'leaders' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">🏆 Líderes</button>
+                    <button @click="activeTab = 'awards'" :class="activeTab === 'awards' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">🏅 Prêmios</button>
+                    <button @click="activeTab = 'transactions'" :class="activeTab === 'transactions' ? 'tab-active' : 'tab-inactive'" class="tab-btn px-6 py-3 font-medium" role="tab">🔄 Transações</button>
+                </nav>
+            </div>
+
+            <div class="p-6">
+                <!-- Standings Tab -->
+                <div x-show="activeTab === 'standings'" x-transition>
+                    <div class="overflow-x-auto">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th class="w-10">Pos</th>
+                                    <th>Time</th>
+                                    <th class="w-24">V-D</th>
+                                    <th class="w-20">%</th>
+                                    <th class="w-20">GB</th>
+                                    <th class="w-28">Casa</th>
+                                    <th class="w-28">Fora</th>
+                                    <th class="w-24">Últ.10</th>
+                                    <th class="w-20">Streak</th>
+                                    <th class="w-24">PPG</th>
+                                    <th class="w-24">PPG C.</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% raw %}
+                                <template x-for="(team, index) in standings" :key="team.team_id">
+                                    <tr :class="{ 'playoff': index < 8, 'playin': index >= 8 && index < 10 }">
+                                        <td class="font-bold text-primary" x-text="index + 1"></td>
+                                        <td class="flex items-center space-x-2">
+                                            <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + team.team.primary_color">
+                                                <span :style="'color: ' + team.team.secondary_color" x-text="team.team.abbreviation"></span>
+                                            </div>
+                                            <a :href="'/teams/' + team.team_id" class="font-medium hover:text-primary" x-text="team.team.name"></a>
+                                            <template x-if="index < 8">
+                                                <span class="px-1.5 py-0.5 bg-purple-500/20 text-purple-400 rounded text-[10px]">PO</span>
+                                            </template>
+                                            <template x-if="index >= 8 && index < 10">
+                                                <span class="px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded text-[10px]">PI</span>
+                                            </template>
+                                        </td>
+                                        <td x-text="team.wins + '-' + team.losses"></td>
+                                        <td class="font-mono" x-text="(team.win_pct * 1000).toFixed(0).padStart(3, '0')"></td>
+                                        <td class="text-gray-400" x-text="team.games_behind === 0 ? '—' : team.games_behind.toFixed(1)"></td>
+                                        <td x-text="team.home_wins + '-' + team.home_losses"></td>
+                                        <td x-text="team.away_wins + '-' + team.away_losses"></td>
+                                        <td x-text="team.last_10"></td>
+                                        <td>
+                                            <span class="px-2 py-1 rounded text-xs font-medium" :class="team.streak.startsWith('W') ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'" x-text="team.streak"></span>
+                                        </td>
+                                        <td x-text="team.pts_per_game.toFixed(1)"></td>
+                                        <td x-text="team.opp_pts_per_game.toFixed(1)"></td>
+                                    </tr>
+                                </template>
+                                {% endraw %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="mt-4 text-sm text-gray-400">
+                        <span class="px-1.5 py-0.5 bg-purple-500/20 text-purple-400 rounded text-[10px] mr-2">PO</span> Playoffs diretos
+                        <span class="px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded text-[10px] ml-4 mr-2">PI</span> Play-in
+                    </div>
+                </div>
+
+                <!-- Schedule Tab -->
+                <div x-show="activeTab === 'schedule'" x-transition>
+                    <div class="mb-4 flex items-center justify-between">
+                        <h3 class="text-lg font-semibold" x-text="'Semana ' + scheduleWeek"></h3>
+                        <select x-model="scheduleWeek" @change="loadSchedule()" class="input-field w-40">
+                            {% raw %}
+                            <template x-for="w in totalWeeks" :key="w">
+                                <option :value="w" x-text="'Semana ' + w"></option>
+                            </template>
+                            {% endraw %}
+                        </select>
+                    </div>
+                    <div class="space-y-2">
+                        {% raw %}
+                        <template x-for="game in schedule" :key="game.id">
+                            <a :href="'/game/' + game.id" class="block p-4 bg-darkpanel rounded-lg border border-gray-700 hover:border-primary/50 transition-colors flex items-center justify-between">
+                                <div class="flex items-center space-x-4">
+                                    <div class="text-right w-24">
+                                        <div class="text-sm" x-text="new Date(game.date).toLocaleDateString('pt-BR')"></div>
+                                    </div>
+                                    <div class="flex items-center space-x-3">
+                                        <div class="text-right w-20">
+                                            <div class="font-medium" x-text="game.away.abbr"></div>
+                                            <div class="text-sm text-gray-400" x-text="game.away_score"></div>
+                                        </div>
+                                        <div class="w-8 text-center text-gray-400">@</div>
+                                        <div class="w-20">
+                                            <div class="font-medium" x-text="game.home.abbr"></div>
+                                            <div class="text-sm text-gray-400" x-text="game.home_score"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center space-x-2">
+                                    <span class="px-2 py-1 rounded text-xs font-medium" :class="game.status === 'final' ? 'bg-green-500/20 text-green-400' : 'bg-yellow-500/20 text-yellow-400'" x-text="game.status === 'final' ? 'Finalizado' : 'Agendado'"></span>
+                                    <template x-if="game.is_playoffs">
+                                        <span class="px-2 py-1 rounded text-xs font-medium bg-purple-500/20 text-purple-400">PO</span>
+                                    </template>
+                                </div>
+                            </a>
+                        </template>
+                        <div x-show="schedule.length === 0" class="text-center text-gray-400 py-8">
+                            <i class="fas fa-calendar text-4xl mb-2 opacity-50"></i>
+                            <p>Nenhum jogo nesta semana</p>
+                        </div>
+                        {% endraw %}
+                    </div>
+                </div>
+
+                <!-- Leaders Tab -->
+                <div x-show="activeTab === 'leaders'" x-transition>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                        {% raw %}
+                        <template x-for="(category, key) in leaderCategories" :key="key">
+                            <div class="bg-darkpanel rounded-lg p-4">
+                                <h4 class="text-gray-400 text-sm mb-3" x-text="category.label"></h4>
+                                <div class="space-y-2">
+                                    <template x-for="(player, index) in category.players" :key="player.id">
+                                        <a :href="'/players/' + player.id" class="block p-2 hover:bg-gray-700 rounded transition-colors flex items-center space-x-2 group">
+                                            <span class="w-6 text-center text-primary font-bold" x-text="index + 1"></span>
+                                            <div class="flex-1 min-w-0">
+                                                <p class="font-medium truncate" x-text="player.full_name"></p>
+                                                <p class="text-xs text-gray-400 flex items-center space-x-1">
+                                                    <span x-text="player.team_abbr || 'FA'"></span>
+                                                    <span class="text-primary" x-text="category.key + ': ' + player[category.stat]"></span>
+                                                </p>
+                                            </div>
+                                        </a>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                        {% endraw %}
+                    </div>
+                </div>
+
+                <!-- Awards Tab -->
+                <div x-show="activeTab === 'awards'" x-transition>
+                    <div x-show="awards.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {% raw %}
+                        <template x-for="award in awards" :key="award.award">
+                            <div class="bg-darkpanel rounded-lg p-4 border-l-4 border-primary">
+                                <h4 class="text-primary font-semibold mb-2" x-text="award.award"></h4>
+                                <p class="text-xl font-bold text-white" x-text="award.winner"></p>
+                                <p class="text-gray-400 text-sm" x-text="award.team"></p>
+                            </div>
+                        </template>
+                        {% endraw %}
+                    </div>
+                    <div x-show="awards.length === 0" class="text-center py-12 text-gray-400">
+                        <i class="fas fa-award text-4xl mb-2 opacity-50"></i>
+                        <p>Prêmios serão concedidos ao final da temporada regular</p>
+                    </div>
+                </div>
+
+                <!-- Transactions Tab -->
+                <div x-show="activeTab === 'transactions'" x-transition>
+                    <div class="space-y-2">
+                        {% raw %}
+                        <template x-for="tx in transactions" :key="tx.id">
+                            <div class="p-4 bg-darkpanel rounded-lg border border-gray-700">
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center space-x-3">
+                                        <span class="px-2 py-1 bg-primary/20 text-primary rounded text-xs font-medium" x-text="tx.type"></span>
+                                        <div>
+                                            <p class="font-medium" x-text="tx.details"></p>
+                                            <p class="text-xs text-gray-400" x-text="new Date(tx.date).toLocaleDateString('pt-BR')"></p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                        <div x-show="transactions.length === 0" class="text-center text-gray-400 py-8">
+                            <i class="fas fa-exchange-alt text-4xl mb-2 opacity-50"></i>
+                            <p>Nenhuma transação registrada</p>
+                        </div>
+                        {% endraw %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Season Modal -->
+    <div x-show="showCreateSeason" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0" class="fixed inset-0 z-50 flex items-center justify-center modal-overlay" @click.outside="showCreateSeason = false">
+        <div class="modal-content rounded-xl p-6 w-full max-w-lg mx-4 animate-fade-in max-h-[80vh] overflow-y-auto">
+            <h3 class="text-xl font-bold mb-6" x-text="season ? 'Nova Temporada' : 'Criar Primeira Temporada'"></h3>
+            <form @submit.prevent="createSeason">
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-400 mb-1">Nome</label>
+                    <input type="text" x-model="seasonForm.name" class="input-field w-full" placeholder="Temporada 2024-25" required>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Ano Início</label>
+                        <input type="number" x-model.number="seasonForm.year_start" class="input-field w-full" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Ano Fim</label>
+                        <input type="number" x-model.number="seasonForm.year_end" class="input-field w-full" required>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Número de Times</label>
+                        <input type="number" x-model.number="seasonForm.num_teams" class="input-field w-full" min="2" max="30" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Jogos por Time</label>
+                        <input type="number" x-model.number="seasonForm.games_per_team" class="input-field w-full" min="10" max="82" required>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Salary Cap ($)</label>
+                        <input type="number" x-model.number="seasonForm.salary_cap" class="input-field w-full" step="1000000" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Luxury Tax ($)</label>
+                        <input type="number" x-model.number="seasonForm.luxury_tax" class="input-field w-full" step="1000000" required>
+                    </div>
+                </div>
+                <div class="flex space-x-3">
+                    <button type="button" @click="showCreateSeason = false" class="btn-secondary flex-1">Cancelar</button>
+                    <button type="submit" class="btn-primary flex-1" x-text="season ? 'Criar' : 'Iniciar'"></button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<style>
+.tab-btn {
+    @apply border-b-2 border-transparent text-gray-400 hover:text-white transition-colors;
+}
+.tab-active {
+    @apply border-primary text-primary;
+}
+.tab-inactive {
+    @apply border-transparent;
+}
+</style>
+<script>
+function leagueView() {
+    return {
+        season: {% raw %}{{ season | tojson }}{% endraw %},
+        standings: {% raw %}{{ standings | tojson }}{% endraw %},
+        schedule: {% raw %}{{ schedule | tojson }}{% endraw %},
+        scheduleWeek: {% raw %}{{ season.current_week if season else 1 }}{% endraw %},
+        totalWeeks: {% raw %}{{ season.games_per_team if season else 82 }}{% endraw %},
+        leaderCategories: {
+            pts: { label: 'Pontos por Jogo', key: 'pts', stat: 'pts_per_game', players: [] },
+            reb: { label: 'Rebotes por Jogo', key: 'reb', stat: 'reb_per_game', players: [] },
+            ast: { label: 'Assistências por Jogo', key: 'ast', stat: 'ast_per_game', players: [] },
+            stl: { label: 'Roubos por Jogo', key: 'stl', stat: 'stl_per_game', players: [] },
+        },
+        awards: {% raw %}{{ [] | tojson }}{% endraw %},
+        transactions: {% raw %}{{ [] | tojson }}{% endraw %},
+        simulatingWeek: false,
+        simulatingSeason: false,
+        simulatingPlayoffs: false,
+        showCreateSeason: false,
+        seasonForm: {
+            name: 'Temporada ' + new Date().getFullYear() + '-' + (new Date().getFullYear() + 1).toString().slice(2),
+            year_start: new Date().getFullYear(),
+            year_end: new Date().getFullYear() + 1,
+            num_teams: 12,
+            games_per_team: 82,
+            salary_cap: 136000000,
+            luxury_tax: 165000000,
+        },
+
+        async loadData() {
+            if (this.season) {
+                await Promise.all([
+                    this.loadStandings(),
+                    this.loadSchedule(),
+                    this.loadLeaders(),
+                    this.loadAwards(),
+                    this.loadTransactions(),
+                ]);
+            }
+        },
+
+        async loadStandings() {
+            const res = await fetch(`/api/league/standings`);
+            if (res.ok) this.standings = await res.json();
+        },
+
+        async loadSchedule() {
+            const res = await fetch(`/api/league/schedule?week=${this.scheduleWeek}&season_id=${this.season.id}`);
+            if (res.ok) {
+                const data = await res.json();
+                this.schedule = data.games;
+            }
+        },
+
+        async loadLeaders() {
+            const res = await fetch('/api/players/leaders');
+            if (res.ok) {
+                const data = await res.json();
+                this.leaderCategories.pts.players = data.pts || [];
+                this.leaderCategories.reb.players = data.reb || [];
+                this.leaderCategories.ast.players = data.ast || [];
+                this.leaderCategories.stl.players = data.stl || [];
+            }
+        },
+
+        async loadAwards() {
+            if (this.season) {
+                const res = await fetch(`/api/league/awards/${this.season.id}`);
+                if (res.ok) this.awards = await res.json();
+            }
+        },
+
+        async loadTransactions() {
+            const res = await fetch('/api/league/transactions');
+            if (res.ok) this.transactions = await res.json();
+        },
+
+        async createSeason() {
+            try {
+                const res = await fetch('/api/league/seasons', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.seasonForm),
+                });
+                if (res.ok) {
+                    showToast('Temporada criada com sucesso!', 'success');
+                    this.showCreateSeason = false;
+                    window.location.reload();
+                } else {
+                    const err = await res.json();
+                    showToast(err.detail || 'Erro ao criar temporada', 'error');
+                }
+            } catch (e) {
+                showToast('Erro ao criar temporada', 'error');
+            }
+        },
+
+        async simulateWeek() {
+            this.simulatingWeek = true;
+            try {
+                const res = await fetch(`/api/league/seasons/${this.season.id}/advance-week`, {
+                    method: 'POST',
+                });
+                if (res.ok) {
+                    showToast('Semana simulada!', 'success');
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    showToast('Erro ao simular semana', 'error');
+                }
+            } catch (e) {
+                showToast('Erro ao simular semana', 'error');
+            }
+            this.simulatingWeek = false;
+        },
+
+        async simulateSeason() {
+            this.simulatingSeason = true;
+            try {
+                const res = await fetch(`/api/league/seasons/${this.season.id}/simulate`, {
+                    method: 'POST',
+                });
+                if (res.ok) {
+                    showToast('Temporada sendo simulada em background!', 'success');
+                } else {
+                    showToast('Erro ao simular temporada', 'error');
+                }
+            } catch (e) {
+                showToast('Erro ao simular temporada', 'error');
+            }
+            this.simulatingSeason = false;
+        },
+
+        async startPlayoffs() {
+            this.simulatingPlayoffs = true;
+            try {
+                const res = await fetch(`/api/league/seasons/${this.season.id}/playoffs`, {
+                    method: 'POST',
+                });
+                if (res.ok) {
+                    showToast('Playoffs iniciados!', 'success');
+                    setTimeout(() => window.location.reload(), 1000);
+                } else {
+                    showToast('Erro ao iniciar playoffs', 'error');
+                }
+            } catch (e) {
+                showToast('Erro ao iniciar playoffs', 'error');
+            }
+            this.simulatingPlayoffs = false;
+        },
+
+        startSeason() {
+            this.seasonForm = {
+                ...this.seasonForm,
+                name: this.season.name,
+                year_start: this.season.year_start,
+                year_end: this.season.year_end,
+            };
+            this.showCreateSeason = true;
+        }
+    }
+}
+</script>
+{% endblock %}

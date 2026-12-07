@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block title %}{{ 'Editar' if team else 'Novo' }} Time - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="teamForm()" x-init="loadData()">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 animate-fade-in">
+        <div>
+            <h1 class="text-3xl font-bold text-white">{{ 'Editar' if team else 'Novo' }} Time</h1>
+            <p class="text-gray-400 mt-1">{{ 'Modifique as informações do time' if team else 'Crie uma nova franquia para a liga' }}</p>
+        </div>
+        <a href="/teams" class="btn-secondary px-4 py-2 rounded-lg mt-4 sm:mt-0">
+            <i class="fas fa-arrow-left mr-2"></i>Voltar
+        </a>
+    </div>
+
+    <div class="max-w-3xl mx-auto">
+        <form @submit.prevent="submitForm" class="bg-darkcard rounded-xl border border-gray-700 p-6 space-y-6">
+            <!-- Basic Info -->
+            <div>
+                <h3 class="text-lg font-semibold text-primary mb-4 flex items-center">
+                    <i class="fas fa-info-circle mr-2"></i>Informações Básicas
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Nome da Cidade</label>
+                        <input type="text" x-model="form.city" class="input-field w-full" placeholder="Ex: Los Angeles" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Nome do Time</label>
+                        <input type="text" x-model="form.name" class="input-field w-full" placeholder="Ex: Lakers" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Abreviação (3 letras)</label>
+                        <input type="text" x-model="form.abbreviation" maxlength="3" class="input-field w-full uppercase" placeholder="LAL" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Ano de Fundação</label>
+                        <input type="number" x-model.number="form.founded_year" min="1900" max="2030" class="input-field w-full" required>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <label class="block text-sm text-gray-400 mb-1">Arena</label>
+                    <input type="text" x-model="form.arena" class="input-field w-full" placeholder="Ex: Crypto.com Arena">
+                </div>
+                <div class="mt-4 grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Conferência</label>
+                        <select x-model="form.conference" class="input-field w-full" required>
+                            <option value="East">Leste</option>
+                            <option value="West">Oeste</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Divisão</label>
+                        <select x-model="form.division" class="input-field w-full" required>
+                            <option value="Atlantic">Atlântico</option>
+                            <option value="Central">Central</option>
+                            <option value="Southeast">Sudeste</option>
+                            <option value="Northwest">Noroeste</option>
+                            <option value="Pacific">Pacífico</option>
+                            <option value="Southwest">Sudoeste</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Colors -->
+            <div>
+                <h3 class="text-lg font-semibold text-primary mb-4 flex items-center">
+                    <i class="fas fa-palette mr-2"></i>Cores do Time
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Cor Primária</label>
+                        <div class="flex items-center space-x-3">
+                            <input type="color" x-model="form.primary_color" class="w-12 h-12 rounded border-2 border-gray-700 cursor-pointer">
+                            <input type="text" x-model="form.primary_color" class="input-field flex-1 uppercase font-mono" placeholder="#E67E22">
+                        </div>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <template x-for="color in presetColors" :key="color">
+                                <button type="button" @click="form.primary_color = color" class="w-8 h-8 rounded border-2 border-gray-700 hover:border-primary/50 transition-colors" :style="'background: ' + color" :title="color"></button>
+                            </template>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Cor Secundária</label>
+                        <div class="flex items-center space-x-3">
+                            <input type="color" x-model="form.secondary_color" class="w-12 h-12 rounded border-2 border-gray-700 cursor-pointer">
+                            <input type="text" x-model="form.secondary_color" class="input-field flex-1 uppercase font-mono" placeholder="#FFFFFF">
+                        </div>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <template x-for="color in presetColors" :key="color">
+                                <button type="button" @click="form.secondary_color = color" class="w-8 h-8 rounded border-2 border-gray-700 hover:border-primary/50 transition-colors" :style="'background: ' + color" :title="color"></button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-4 p-4 bg-darkpanel rounded-lg">
+                    <label class="block text-sm text-gray-400 mb-2">Preview</label>
+                    <div class="flex items-center justify-center space-x-4">
+                        <div class="w-16 h-16 rounded-full flex items-center justify-center text-xl font-bold" :style="'background: ' + form.primary_color">
+                            <span :style="'color: ' + form.secondary_color" x-text="form.abbreviation || 'TIM'"></span>
+                        </div>
+                        <div class="text-center">
+                            <p class="font-semibold" x-text="form.city + ' ' + form.name || 'Nome do Time'"></p>
+                            <p class="text-sm text-gray-400" x-text="form.arena || 'Arena'"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Coach -->
+            <div>
+                <h3 class="text-lg font-semibold text-primary mb-4 flex items-center">
+                    <i class="fas fa-user-tie mr-2"></i>Técnico
+                </h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Nome do Técnico</label>
+                        <input type="text" x-model="form.coach_name" class="input-field w-full" placeholder="Ex: Phil Jackson">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Esquema Ofensivo</label>
+                        <select x-model="form.offensive_scheme" class="input-field w-full">
+                            <option value="motion">Motion Offense</option>
+                            <option value="pick_and_roll">Pick & Roll Heavy</option>
+                            <option value="post_up">Post Up Heavy</option>
+                            <option value="fast_break">Fast Break</option>
+                            <option value="triangle">Triangle Offense</option>
+                            <option value="princeton">Princeton Offense</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Esquema Defensivo</label>
+                        <select x-model="form.defensive_scheme" class="input-field w-full">
+                            <option value="man_to_man">Homem a Homem</option>
+                            <option value="zone_2_3">Zona 2-3</option>
+                            <option value="zone_3_2">Zona 3-2</option>
+                            <option value="press">Pressão Total</option>
+                            <option value="pack_line">Pack Line</option>
+                            <option value="switching">Switching</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mt-4 grid grid-cols-2 md:grid-cols-5 gap-4">
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Ritmo</label>
+                        <input type="range" x-model.number="form.pace" min="85" max="105" step="1" class="w-full">
+                        <div class="text-center text-sm" x-text="form.pace"></div>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">3PT Rate</label>
+                        <input type="range" x-model.number="form.three_point_rate" min="20" max="50" step="1" class="w-full">
+                        <div class="text-center text-sm" x-text="form.three_point_rate + '%'"></div>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Inside Rate</label>
+                        <input type="range" x-model.number="form.inside_rate" min="30" max="60" step="1" class="w-full">
+                        <div class="text-center text-sm" x-text="form.inside_rate + '%'"></div>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Pressão Def.</label>
+                        <input type="range" x-model.number="form.defensive_pressure" min="30" max="80" step="1" class="w-full">
+                        <div class="text-center text-sm" x-text="form.defensive_pressure + '%'"></div>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-400 mb-1">Reb. Ofensivo</label>
+                        <input type="range" x-model.number="form.offensive_rebound_rate" min="20" max="45" step="1" class="w-full">
+                        <div class="text-center text-sm" x-text="form.offensive_rebound_rate + '%'"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Submit -->
+            <div class="pt-4 border-t border-gray-700 flex flex-col sm:flex-row gap-3 justify-end">
+                <a href="/teams" class="btn-secondary px-6 py-2 rounded-lg">Cancelar</a>
+                <button type="submit" class="btn-primary px-6 py-2 rounded-lg" :disabled="submitting">
+                    <i class="fas fa-save mr-2"></i><span x-text="submitting ? 'Salvando...' : ('Atualizar' if team else 'Criar')"></span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function teamForm() {
+    return {
+        team: {{ team | tojson }},
+        form: {
+            city: '{{ team.city if team else "" }}',
+            name: '{{ team.name if team else "" }}',
+            abbreviation: '{{ team.abbreviation if team else "" }}',
+            founded_year: {{ team.founded_year if team else 2024 }},
+            arena: '{{ team.arena if team else "" }}',
+            conference: '{{ team.conference if team else "East" }}',
+            division: '{{ team.division if team else "Atlantic" }}',
+            primary_color: '{{ team.primary_color if team else "#E67E22" }}',
+            secondary_color: '{{ team.secondary_color if team else "#FFFFFF" }}',
+            coach_name: '{{ team.coach.name if team and team.coach else "" }}',
+            offensive_scheme: '{{ team.coach.offensive_scheme if team and team.coach else "motion" }}',
+            defensive_scheme: '{{ team.coach.defensive_scheme if team and team.coach else "man_to_man" }}',
+            pace: {{ team.coach.pace if team and team.coach else 95 }},
+            three_point_rate: {{ team.coach.three_point_rate if team and team.coach else 35 }},
+            inside_rate: {{ team.coach.inside_rate if team and team.coach else 40 }},
+            defensive_pressure: {{ team.coach.defensive_pressure if team and team.coach else 50 }},
+            offensive_rebound_rate: {{ team.coach.offensive_rebound_rate if team and team.coach else 30 }},
+        },
+        presetColors: [
+            '#E67E22', '#3498DB', '#27AE60', '#E74C3C', '#9B59B6',
+            '#F39C12', '#1ABC9C', '#E91E63', '#00BCD4', '#FF5722',
+            '#795548', '#607D8B', '#FFEB3B', '#4CAF50', '#2196F3'
+        ],
+        submitting: false,
+
+        loadData() {
+            // Aplicar tema se necessário
+        },
+
+        async submitForm() {
+            this.submitting = true;
+            try {
+                const url = this.team ? `/api/teams/${this.team.id}` : '/api/teams/';
+                const method = this.team ? 'PUT' : 'POST';
+
+                const res = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(this.form),
+                });
+
+                if (res.ok) {
+                    showToast(this.team ? 'Time atualizado com sucesso!' : 'Time criado com sucesso!', 'success');
+                    setTimeout(() => window.location.href = '/teams', 1000);
+                } else {
+                    const err = await res.json();
+                    showToast(err.detail || 'Erro ao salvar', 'error');
+                }
+            } catch (e) {
+                showToast('Erro ao salvar time', 'error');
+            }
+            this.submitting = false;
+        }
+    }
+}
+</script>
+{% endblock %}

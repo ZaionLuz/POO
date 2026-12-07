@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+
+{% block title %}Jogadores - Basketball Simulator Pro{% endblock %}
+
+{% block content %}
+<div x-data="playersList()" x-init="loadData()">
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-8 animate-fade-in">
+        <div>
+            <h1 class="text-3xl font-bold text-white">Jogadores</h1>
+            <p class="text-gray-400 mt-1">Explore todos os atletas da liga</p>
+        </div>
+        <a href="/players/new" class="btn-primary px-6 py-3 rounded-lg font-medium flex items-center space-x-2 mt-4 sm:mt-0">
+            <i class="fas fa-plus"></i>
+            <span>Novo Jogador</span>
+        </a>
+    </div>
+
+    <!-- Filters -->
+    <div class="bg-darkcard rounded-xl border border-gray-700 p-4 mb-6 animate-fade-in">
+        <div class="flex flex-col sm:flex-row gap-4">
+            <div class="flex-1">
+                <label class="block text-sm text-gray-400 mb-1">Buscar</label>
+                <input type="text" x-model="search" @keydown.enter="loadPlayers()" placeholder="Nome do jogador..." class="input-field w-full">
+            </div>
+            <div class="flex-1 sm:w-48">
+                <label class="block text-sm text-gray-400 mb-1">Posição</label>
+                <select x-model="position" @change="loadPlayers()" class="input-field w-full">
+                    <option value="">Todas</option>
+                    <option value="PG">Armador (PG)</option>
+                    <option value="SG">Ala-Armador (SG)</option>
+                    <option value="SF">Ala (SF)</option>
+                    <option value="PF">Ala-Pivô (PF)</option>
+                    <option value="C">Pivô (C)</option>
+                </select>
+            </div>
+            <div class="flex-1 sm:w-48">
+                <label class="block text-sm text-gray-400 mb-1">Time</label>
+                <select x-model="teamId" @change="loadPlayers()" class="input-field w-full">
+                    <option value="">Todos</option>
+                    <option value="0">Free Agents</option>
+                    {% raw %}
+                    <template x-for="team in teams" :key="team.id">
+                        <option :value="team.id" x-text="team.abbreviation + ' - ' + team.name"></option>
+                    </template>
+                    {% endraw %}
+                </select>
+            </div>
+            <div class="flex-1 sm:w-48">
+                <label class="block text-sm text-gray-400 mb-1">Ordenar por</label>
+                <select x-model="sortBy" @change="loadPlayers()" class="input-field w-full">
+                    <option value="overall">Overall</option>
+                    <option value="age">Idade</option>
+                    <option value="name">Nome</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Players Table -->
+    <div class="bg-darkcard rounded-xl border border-gray-700 overflow-hidden animate-fade-in" x-show="!loading">
+        <div class="overflow-x-auto">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th class="w-12">#</th>
+                        <th>Jogador</th>
+                        <th class="w-20">Pos</th>
+                        <th class="w-16">Idade</th>
+                        <th class="w-20">Time</th>
+                        <th class="w-16">OVR</th>
+                        <th class="w-20">PTS</th>
+                        <th class="w-20">REB</th>
+                        <th class="w-20">AST</th>
+                        <th class="w-28">Contrato</th>
+                        <th class="w-20">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% raw %}
+                    <template x-for="player in players" :key="player.id">
+                        <tr>
+                            <td class="font-mono text-primary" x-text="player.jersey_number"></td>
+                            <td>
+                                <a :href="'/players/' + player.id" class="font-medium hover:text-primary flex items-center space-x-2">
+                                    <span x-text="player.full_name"></span>
+                                    <template x-if="player.team">
+                                        <span class="px-1.5 py-0.5 bg-gray-700 rounded text-[10px] font-normal" :style="'background: ' + player.team.primary_color + '; color: ' + player.team.secondary_color" x-text="player.team.abbreviation"></span>
+                                    </template>
+                                </a>
+                            </td>
+                            <td>
+                                <span class="px-2 py-0.5 bg-gray-700 rounded text-xs font-medium" x-text="player.position"></span>
+                            </td>
+                            <td x-text="player.age"></td>
+                            <td>
+                                <template x-if="player.team">
+                                    <div class="flex items-center space-x-1">
+                                        <div class="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold" :style="'background: ' + player.team.primary_color">
+                                            <span :style="'color: ' + player.team.secondary_color" x-text="player.team.abbreviation"></span>
+                                        </div>
+                                        <span class="text-sm" x-text="player.team.name"></span>
+                                    </div>
+                                </template>
+                                <template x-if="!player.team">
+                                    <span class="text-yellow-400 text-sm">Free Agent</span>
+                                </template>
+                            </td>
+                            <td class="font-bold text-primary" x-text="player.overall"></td>
+                            <td x-text="(player.stats?.pts || 0).toFixed(1)"></td>
+                            <td x-text="(player.stats?.reb || 0).toFixed(1)"></td>
+                            <td x-text="(player.stats?.ast || 0).toFixed(1)"></td>
+                            <td>
+                                <template x-if="player.contract_years > 0">
+                                    <span class="text-sm" x-text="player.contract_years + ' ano(s) - $' + (player.annual_salary / 1000000).toFixed(1) + 'M'"></span>
+                                </template>
+                                <template x-if="player.contract_years <= 0">
+                                    <span class="text-sm text-yellow-400">Free Agent</span>
+                                </template>
+                            </td>
+                            <td>
+                                <a :href="'/players/' + player.id" class="btn-secondary px-3 py-1 rounded text-sm">Ver</a>
+                            </td>
+                        </tr>
+                    </template>
+                    <tr x-show="players.length === 0">
+                        <td colspan="11" class="text-center py-12 text-gray-400">
+                            <i class="fas fa-user text-4xl mb-2 opacity-50"></i>
+                            <p>Nenhum jogador encontrado</p>
+                            <a href="/players/new" class="text-primary mt-2 inline-block">Criar primeiro jogador</a>
+                        </td>
+                    </tr>
+                    {% endraw %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="p-4 border-t border-gray-700 flex items-center justify-between">
+            <div class="text-sm text-gray-400">
+                Mostrando {% raw %}<span x-text="(page - 1) * perPage + 1"></span> a <span x-text="Math.min(page * perPage, total)"></span> de <span x-text="total"></span>{% endraw %}
+            </div>
+            <div class="flex space-x-2">
+                <button @click="prevPage()" :disabled="page <= 1" class="btn-secondary px-4 py-2 rounded-lg text-sm" :class="{ 'opacity-50 cursor-not-allowed': page <= 1 }">
+                    <i class="fas fa-chevron-left"></i> Anterior
+                </button>
+                <button @click="nextPage()" :disabled="page >= totalPages" class="btn-primary px-4 py-2 rounded-lg text-sm" :class="{ 'opacity-50 cursor-not-allowed': page >= totalPages }">
+                    Próxima <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading -->
+    <div x-show="loading" class="bg-darkcard rounded-xl border border-gray-700 p-8 animate-pulse">
+        <div class="space-y-4">
+            <template x-for="i in 5">
+                <div class="h-16 bg-darkpanel rounded-lg"></div>
+            </template>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function playersList() {
+    return {
+        loading: true,
+        players: [],
+        teams: [],
+        search: '{% raw %}{{ search or "" }}{% endraw %}',
+        position: '{% raw %}{{ current_position or "" }}{% endraw %}',
+        teamId: '{% raw %}{{ current_team or "" }}{% endraw %}',
+        sortBy: 'overall',
+        page: 1,
+        perPage: 25,
+        total: 0,
+        totalPages: 1,
+
+        async loadData() {
+            await Promise.all([
+                this.loadPlayers(),
+                this.loadTeams()
+            ]);
+        },
+
+        async loadPlayers() {
+            this.loading = true;
+            try {
+                const params = new URLSearchParams();
+                params.append('limit', this.perPage);
+                params.append('offset', (this.page - 1) * this.perPage);
+                if (this.search) params.append('search', this.search);
+                if (this.position) params.append('position', this.position);
+                if (this.teamId) params.append('team_id', this.teamId);
+                params.append('sort', this.sortBy);
+
+                const res = await fetch(`/api/players/?${params.toString()}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    this.players = data;
+                    this.total = data.length > 0 ? 100 : 0; // Estimar
+                    this.totalPages = Math.max(1, Math.ceil(this.total / this.perPage));
+                }
+                this.loading = false;
+            } catch (e) {
+                console.error('Erro ao carregar jogadores:', e);
+                this.loading = false;
+                showToast('Erro ao carregar jogadores', 'error');
+            }
+        },
+
+        async loadTeams() {
+            const res = await fetch('/api/teams/');
+            if (res.ok) this.teams = await res.json();
+        },
+
+        prevPage() {
+            if (this.page > 1) {
+                this.page--;
+                this.loadPlayers();
+            }
+        },
+
+        nextPage() {
+            if (this.page < this.totalPages) {
+                this.page++;
+                this.loadPlayers();
+            }
+        }
+    }
+}
+</script>
+{% endblock %}
