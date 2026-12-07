@@ -17,6 +17,9 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Games/Entertainment :: Simulation",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
@@ -46,8 +49,10 @@ dev = [
     "mypy>=1.8",
     "pre-commit>=3.6",
 ]
+# Note: pygame does not yet have wheels for Python 3.15+
+# For desktop app, use Python 3.13 or install from source with build tools
 desktop = [
-    "pygame>=2.5",
+    "pygame>=2.5; python_version < '3.15'",
 ]
 
 [build-system]
