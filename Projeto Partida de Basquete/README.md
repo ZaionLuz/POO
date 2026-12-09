@@ -6,7 +6,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.109%2B-009688.svg)](https://fastapi.tiangolo.com)
 [![Textual](https://img.shields.io/badge/Textual-0.52%2B-1A1A2E.svg)](https://textual.textualize.io)
 [![PyGame](https://img.shields.io/badge/PyGame-2.5%2B-000000.svg)](https://pygame.org)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](../LICENSE)
 
 ---
 
@@ -307,7 +307,7 @@ pip install dist/basketball_sim-2.0.0-py3-none-any.whl[desktop]
 
 ## 📄 License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT License — see [LICENSE](../LICENSE) for details.
 
 ---
 
