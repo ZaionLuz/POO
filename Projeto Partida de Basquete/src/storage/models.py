@@ -704,3 +704,112 @@ class ScheduledGame(Base):
     @property
     def is_played(self) -> bool:
         return self.game_db_id is not None
+
+
+# ==================== FANTASY (estilo Cartola) ====================
+
+class FantasyUser(Base):
+    """Cartoleiro: conta do jogo de fantasy."""
+    __tablename__ = "fantasy_users"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String(30), unique=True, nullable=False, index=True)
+    team_name = Column(String(40), nullable=False)
+    password_hash = Column(String(128), nullable=False)
+    salt = Column(String(64), nullable=False)
+    token_hash = Column(String(64), unique=True, index=True)
+    balance = Column(Float, default=100.0)  # patrimônio em cartoletas (C$)
+    total_points = Column(Float, default=0.0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class FantasyRound(Base):
+    """Rodada = um dia do calendário da temporada (cada time joga uma vez)."""
+    __tablename__ = "fantasy_rounds"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    season_id = Column(Integer, ForeignKey("seasons.id", ondelete="CASCADE"), nullable=False)
+    number = Column(Integer, nullable=False)  # = ScheduledGame.day
+    status = Column(String(10), default="open")  # open (mercado aberto), closed (pontuada)
+    closed_at = Column(DateTime)
+
+    __table_args__ = (UniqueConstraint("season_id", "number", name="uq_fantasy_round"),)
+
+
+class FantasyPlayerPrice(Base):
+    """Preço atual e médias de cada jogador no mercado."""
+    __tablename__ = "fantasy_prices"
+
+    player_id = Column(Integer, ForeignKey("players.id", ondelete="CASCADE"), primary_key=True)
+    price = Column(Float, nullable=False)
+    last_points = Column(Float, default=0.0)
+    last_variation = Column(Float, default=0.0)
+    avg_points = Column(Float, default=0.0)
+    games = Column(Integer, default=0)
+
+    player = relationship("Player")
+
+
+class FantasyPlayerScore(Base):
+    """Pontuação de um jogador numa rodada (com o scout que a gerou)."""
+    __tablename__ = "fantasy_player_scores"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    round_id = Column(Integer, ForeignKey("fantasy_rounds.id", ondelete="CASCADE"), nullable=False, index=True)
+    player_id = Column(Integer, ForeignKey("players.id", ondelete="CASCADE"), nullable=False)
+    points = Column(Float, default=0.0)
+    minutes = Column(Float, default=0.0)
+    scout = Column(JSON, default=dict)
+    price_before = Column(Float)
+    price_after = Column(Float)
+
+    __table_args__ = (UniqueConstraint("round_id", "player_id", name="uq_fantasy_score"),)
+
+
+class FantasyLineup(Base):
+    """Escalação de um cartoleiro numa rodada."""
+    __tablename__ = "fantasy_lineups"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("fantasy_users.id", ondelete="CASCADE"), nullable=False)
+    round_id = Column(Integer, ForeignKey("fantasy_rounds.id", ondelete="CASCADE"), nullable=False)
+    captain_id = Column(Integer, ForeignKey("players.id", ondelete="SET NULL"))
+    points = Column(Float)
+    variation = Column(Float)  # variação de patrimônio na rodada
+    slots = relationship("FantasyLineupSlot", cascade="all, delete-orphan", order_by="FantasyLineupSlot.order")
+
+    __table_args__ = (UniqueConstraint("user_id", "round_id", name="uq_fantasy_lineup"),)
+
+
+class FantasyLineupSlot(Base):
+    __tablename__ = "fantasy_lineup_slots"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    lineup_id = Column(Integer, ForeignKey("fantasy_lineups.id", ondelete="CASCADE"), nullable=False)
+    player_id = Column(Integer, ForeignKey("players.id", ondelete="CASCADE"), nullable=False)
+    slot = Column(String(6), nullable=False)  # PG, SG, SF, PF, C, B1, B2, B3
+    order = Column(Integer, default=0)
+    price = Column(Float)        # preço pago
+    points = Column(Float)       # pontos que contaram (com capitão)
+    counted = Column(Boolean, default=False)
+
+    player = relationship("Player")
+
+
+class FantasyLeague(Base):
+    """Liga entre amigos (entra-se pelo código de convite)."""
+    __tablename__ = "fantasy_leagues"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(40), nullable=False)
+    code = Column(String(8), unique=True, nullable=False, index=True)
+    owner_id = Column(Integer, ForeignKey("fantasy_users.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class FantasyLeagueMember(Base):
+    __tablename__ = "fantasy_league_members"
+
+    league_id = Column(Integer, ForeignKey("fantasy_leagues.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("fantasy_users.id", ondelete="CASCADE"), primary_key=True)
+    joined_at = Column(DateTime, default=datetime.utcnow)
