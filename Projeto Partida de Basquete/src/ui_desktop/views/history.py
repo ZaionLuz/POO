@@ -19,7 +19,7 @@ class HistoryView(Page):
         header = PageHeader("Histórico", "Todas as partidas salvas · reabra o play-by-play e o shot chart")
         self.layout_.addWidget(header)
         card = Card()
-        self.search = QLineEdit(); self.search.setPlaceholderText("Filtrar por sigla (ex.: LAL)")
+        self.search = QLineEdit(); self.search.setPlaceholderText("Filtrar por sigla (ex.: TUB)")
         self.mode = QComboBox()
         for m in ("Todos", "Amistoso", "Temporada", "Playoffs"):
             self.mode.addItem(m)

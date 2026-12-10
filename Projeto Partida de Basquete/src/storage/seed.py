@@ -11,18 +11,20 @@ from .models import Coach, Game, GameLog, Player, PlayerSeasonStats, Season, Tea
 
 logger = logging.getLogger(__name__)
 
-NBA_TEAMS = [
-    {'name': 'Lakers', 'abbreviation': 'LAL', 'city': 'Los Angeles', 'conference': 'West', 'division': 'Pacific', 'primary_color': '#552583', 'secondary_color': '#FDB927', 'arena': 'Crypto.com Arena', 'founded_year': 1947, 'championships': 17},
-    {'name': 'Celtics', 'abbreviation': 'BOS', 'city': 'Boston', 'conference': 'East', 'division': 'Atlantic', 'primary_color': '#007A33', 'secondary_color': '#BA9653', 'arena': 'TD Garden', 'founded_year': 1946, 'championships': 17},
-    {'name': 'Warriors', 'abbreviation': 'GSW', 'city': 'Golden State', 'conference': 'West', 'division': 'Pacific', 'primary_color': '#1D428A', 'secondary_color': '#FFC72C', 'arena': 'Chase Center', 'founded_year': 1946, 'championships': 7},
-    {'name': 'Bulls', 'abbreviation': 'CHI', 'city': 'Chicago', 'conference': 'East', 'division': 'Central', 'primary_color': '#CE1141', 'secondary_color': '#000000', 'arena': 'United Center', 'founded_year': 1966, 'championships': 6},
-    {'name': 'Spurs', 'abbreviation': 'SAS', 'city': 'San Antonio', 'conference': 'West', 'division': 'Southwest', 'primary_color': '#C4CED4', 'secondary_color': '#000000', 'arena': 'Frost Bank Center', 'founded_year': 1967, 'championships': 5},
-    {'name': 'Heat', 'abbreviation': 'MIA', 'city': 'Miami', 'conference': 'East', 'division': 'Southeast', 'primary_color': '#98002E', 'secondary_color': '#F9A01B', 'arena': 'Kaseya Center', 'founded_year': 1988, 'championships': 3},
-    {'name': 'Nets', 'abbreviation': 'BKN', 'city': 'Brooklyn', 'conference': 'East', 'division': 'Atlantic', 'primary_color': '#000000', 'secondary_color': '#FFFFFF', 'arena': 'Barclays Center', 'founded_year': 1967, 'championships': 0},
-    {'name': 'Bucks', 'abbreviation': 'MIL', 'city': 'Milwaukee', 'conference': 'East', 'division': 'Central', 'primary_color': '#00471B', 'secondary_color': '#EEE1C6', 'arena': 'Fiserv Forum', 'founded_year': 1968, 'championships': 2},
-    {'name': 'Suns', 'abbreviation': 'PHX', 'city': 'Phoenix', 'conference': 'West', 'division': 'Pacific', 'primary_color': '#1D1160', 'secondary_color': '#E56020', 'arena': 'Footprint Center', 'founded_year': 1968, 'championships': 0},
-    {'name': 'Nuggets', 'abbreviation': 'DEN', 'city': 'Denver', 'conference': 'West', 'division': 'Northwest', 'primary_color': '#0E2240', 'secondary_color': '#FEC524', 'arena': 'Ball Arena', 'founded_year': 1967, 'championships': 1},
+# Times fictícios (nenhuma marca real). Conferências e divisões só organizam a tabela.
+TEAMS = [
+    {'name': 'Tubarões', 'abbreviation': 'TUB', 'city': 'Porto Azul', 'conference': 'West', 'division': 'Pacífico', 'primary_color': '#0B6E99', 'secondary_color': '#F2C14E', 'arena': 'Arena do Cais', 'founded_year': 1961, 'championships': 6},
+    {'name': 'Lobos', 'abbreviation': 'LOB', 'city': 'Serra Fria', 'conference': 'East', 'division': 'Atlântico', 'primary_color': '#3C4A5C', 'secondary_color': '#C9D1D9', 'arena': 'Ginásio da Montanha', 'founded_year': 1958, 'championships': 8},
+    {'name': 'Fênix', 'abbreviation': 'FNX', 'city': 'Vale do Sol', 'conference': 'West', 'division': 'Pacífico', 'primary_color': '#D9480F', 'secondary_color': '#FFD43B', 'arena': 'Forno Arena', 'founded_year': 1972, 'championships': 3},
+    {'name': 'Trovões', 'abbreviation': 'TRV', 'city': 'Nova Aurora', 'conference': 'East', 'division': 'Central', 'primary_color': '#5F3DC4', 'secondary_color': '#FCC419', 'arena': 'Centro Relâmpago', 'founded_year': 1966, 'championships': 4},
+    {'name': 'Coiotes', 'abbreviation': 'COI', 'city': 'Terra Vermelha', 'conference': 'West', 'division': 'Sudoeste', 'primary_color': '#A0522D', 'secondary_color': '#F1E3C8', 'arena': 'Cânion Arena', 'founded_year': 1975, 'championships': 2},
+    {'name': 'Marés', 'abbreviation': 'MAR', 'city': 'Costa Brava', 'conference': 'East', 'division': 'Sudeste', 'primary_color': '#0CA678', 'secondary_color': '#E6FCF5', 'arena': 'Pavilhão das Ondas', 'founded_year': 1988, 'championships': 1},
+    {'name': 'Corvos', 'abbreviation': 'COR', 'city': 'Cidade Cinza', 'conference': 'East', 'division': 'Atlântico', 'primary_color': '#212529', 'secondary_color': '#E03131', 'arena': 'Torre Negra', 'founded_year': 1969, 'championships': 0},
+    {'name': 'Bisões', 'abbreviation': 'BIS', 'city': 'Planalto', 'conference': 'East', 'division': 'Central', 'primary_color': '#5C3D2E', 'secondary_color': '#E9B872', 'arena': 'Campo Grande Arena', 'founded_year': 1968, 'championships': 2},
+    {'name': 'Escorpiões', 'abbreviation': 'ESC', 'city': 'Areia Dourada', 'conference': 'West', 'division': 'Pacífico', 'primary_color': '#C92A2A', 'secondary_color': '#212529', 'arena': 'Duna Center', 'founded_year': 1980, 'championships': 0},
+    {'name': 'Avalanche', 'abbreviation': 'AVA', 'city': 'Pico Branco', 'conference': 'West', 'division': 'Noroeste', 'primary_color': '#1864AB', 'secondary_color': '#A5D8FF', 'arena': 'Arena Glacial', 'founded_year': 1967, 'championships': 1},
 ]
+NBA_TEAMS = TEAMS  # nome antigo mantido por compatibilidade
 
 POSITIONS = ['PG', 'SG', 'SF', 'PF', 'C']
 

@@ -489,12 +489,12 @@ class CreateTeamScreen(Screen):
 
                 Horizontal(
                     Label("Sigla (3 letras):", classes="form-label"),
-                    Input(placeholder="EX: LAL", id="input-abbr", max_length=3, classes="form-input"),
+                    Input(placeholder="EX: TUB", id="input-abbr", max_length=3, classes="form-input"),
                     classes="form-row"
                 ),
                 Horizontal(
                     Label("Nome:", classes="form-label"),
-                    Input(placeholder="Los Angeles Lakers", id="input-name", classes="form-input"),
+                    Input(placeholder="Porto Azul Tubarões", id="input-name", classes="form-input"),
                     classes="form-row"
                 ),
                 Horizontal(

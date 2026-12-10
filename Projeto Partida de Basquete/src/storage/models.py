@@ -36,7 +36,7 @@ class Team(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(100), nullable=False, unique=True)
-    abbreviation = Column(String(3), nullable=False, unique=True)  # ex: LAL, BOS
+    abbreviation = Column(String(3), nullable=False, unique=True)  # ex: TUB, LOB
     city = Column(String(50), nullable=False)
     conference = Column(String(20))  # East, West
     division = Column(String(30))
