@@ -44,7 +44,22 @@ class LiveGame:
         self.engine.start()
 
     def step(self) -> Optional[Dict[str, Any]]:
-        return self.engine.step()
+        play = self.engine.step()
+        self._apply_rules()
+        return play
+
+    def _apply_rules(self) -> None:
+        """Aplica opções desligadas nas configurações (sem fadiga / sem momentum)."""
+        if not self.settings.enable_fatigue:
+            for j in self.home.players + self.away.players:
+                j.recuperar_fadiga(100)
+        if not self.settings.enable_momentum:
+            mom = self.engine.momentum
+            for tm in (mom.home_momentum, mom.away_momentum):
+                tm.value, tm.current_run, tm.home_crowd = 0.0, 0, 0.0
+            for pm in mom.player_momentum.values():
+                pm.value = 0.0
+                pm.hot_streak = pm.cold_streak = 0
 
     @property
     def finished(self) -> bool:

@@ -1,8 +1,11 @@
 #!/usr/bin/env python
-"""Entry point for the Basketball Desktop application."""
+"""Abre o app desktop (PySide6) do Basketball Simulator Pro.
 
-from src.desktop.app import main
+O protótipo antigo em PyGame continua em src/desktop (python -m src.desktop.app).
+"""
+import sys
 
+from src.ui_desktop.app import main
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
