@@ -433,12 +433,14 @@ class TeamSeasonStatsRepository(BaseRepository):
             home_stats.home_losses += 1
             away_stats.away_wins += 1
 
-        # Pontos
-        home_stats.points_per_game = (home_stats.points_per_game * (home_stats.wins + home_stats.losses - 1) + game.home_score) / (home_stats.wins + home_stats.losses)
-        away_stats.points_per_game = (away_stats.points_per_game * (away_stats.wins + away_stats.losses - 1) + game.away_score) / (away_stats.wins + away_stats.losses)
-
-        # Net rating
-        home_stats.net_rating = round(home_stats.points_per_game - (away_stats.points_per_game * 0.5 + home_stats.points_per_game * 0.5), 1)
+        # Médias de pontos (feitos e sofridos)
+        for stats, pf, pa in ((home_stats, game.home_score, game.away_score),
+                              (away_stats, game.away_score, game.home_score)):
+            gp = stats.wins + stats.losses
+            stats.points_per_game = ((stats.points_per_game or 0) * (gp - 1) + pf) / gp
+            stats.opp_points_per_game = ((stats.opp_points_per_game or 0) * (gp - 1) + pa) / gp
+            stats.net_rating = round(stats.points_per_game - stats.opp_points_per_game, 1)
+            stats.win_pct = round(stats.wins / gp, 3)
 
         self.session.flush()
 

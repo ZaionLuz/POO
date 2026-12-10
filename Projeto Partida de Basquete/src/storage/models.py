@@ -683,3 +683,24 @@ class Transaction(Base):
 
     def __repr__(self):
         return f"<Transaction {self.transaction_type} - {self.date}>"
+
+class ScheduledGame(Base):
+    """Jogo agendado no calendário de uma temporada (temporada regular ou playoffs)."""
+    __tablename__ = "scheduled_games"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    season_id = Column(Integer, ForeignKey("seasons.id", ondelete="CASCADE"), nullable=False)
+    day = Column(Integer, nullable=False)
+    home_team_id = Column(Integer, ForeignKey("teams.id", ondelete="CASCADE"), nullable=False)
+    away_team_id = Column(Integer, ForeignKey("teams.id", ondelete="CASCADE"), nullable=False)
+    stage = Column(String(20), default="regular")  # regular, R1, SF, F
+    series_key = Column(String(30))
+    game_db_id = Column(Integer, ForeignKey("games.id", ondelete="SET NULL"))
+
+    home_team = relationship("Team", foreign_keys=[home_team_id])
+    away_team = relationship("Team", foreign_keys=[away_team_id])
+    game = relationship("Game", foreign_keys=[game_db_id])
+
+    @property
+    def is_played(self) -> bool:
+        return self.game_db_id is not None

@@ -30,7 +30,7 @@ def seed_database(db_manager):
 async def lifespan(app: FastAPI):
     # Startup
     # Use persistent database in project directory
-    db_path = str(Path(__file__).parent.parent.parent / "basketball_web.db")
+    db_path = os.environ.get("BASKETBALL_WEB_DB") or str(Path(__file__).parent.parent.parent / "basketball_web.db")
     init_db(db_path)
     db_manager = get_db_manager(db_path)
     app.state.db_manager = db_manager
