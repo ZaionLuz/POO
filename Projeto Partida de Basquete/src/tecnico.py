@@ -343,7 +343,7 @@ class Tecnico:
         if not candidatos:
             return None
         bonus = {Posicao.ARMADOR: 1.3, Posicao.ALA: 1.0, Posicao.PIVO: 0.8}
-        pesos = [max(1.0, j.get_habilidade_efetiva(Atributo.PASSE)) ** 1.5 * bonus.get(j.posicao, 1.0)
+        pesos = [max(1.0, j.get_habilidade_efetiva(Atributo.PASSE) - 25) ** 2.0 * bonus.get(j.posicao, 1.0)
                  for j in candidatos]
         return random.choices(candidatos, weights=pesos)[0]
 

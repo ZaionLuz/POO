@@ -73,6 +73,8 @@ class EstatisticasJogo:
 class Jogador(ABC):
     """Classe base abstrata para todos os jogadores."""
 
+    LIMITE_FALTAS = 6  # regra da NBA (exclusão na 6ª falta)
+
     def __init__(
         self,
         nome: str,
@@ -168,7 +170,7 @@ class Jogador(ABC):
             self._status == StatusJogador.QUADRA
             and not self._lesionado
             and self._fadiga < 95
-            and self._stats_jogo.faltas_pessoais < 5
+            and self._stats_jogo.faltas_pessoais < self.LIMITE_FALTAS
         )
 
     @property
@@ -177,7 +179,7 @@ class Jogador(ABC):
         return (
             not self._lesionado
             and self._fadiga < 70
-            and self._stats_jogo.faltas_pessoais < 5
+            and self._stats_jogo.faltas_pessoais < self.LIMITE_FALTAS
             and self._status != StatusJogador.EXPULSO
         )
 
@@ -223,7 +225,7 @@ class Jogador(ABC):
 
     def adicionar_falta(self) -> bool:
         self._stats_jogo.faltas_pessoais += 1
-        if self._stats_jogo.faltas_pessoais >= 5:
+        if self._stats_jogo.faltas_pessoais >= self.LIMITE_FALTAS:
             self._status = StatusJogador.FALTAS
             return True  # Disqualified
         return False

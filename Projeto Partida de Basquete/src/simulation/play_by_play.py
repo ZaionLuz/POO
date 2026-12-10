@@ -94,18 +94,18 @@ class PlayByPlayEngine:
     """
 
     # Duração média de posse por tipo (segundos)
-    POSSESSION_TIME = {
-        PlayType.TRANSITION: (3, 7),
-        PlayType.HALF_COURT: (12, 18),
-        PlayType.PICK_AND_ROLL: (10, 16),
-        PlayType.ISO: (8, 14),
-        PlayType.POST_UP: (8, 14),
-        PlayType.SPOT_UP: (5, 10),
-        PlayType.CUT: (4, 8),
-        PlayType.OFF_SCREEN: (6, 11),
-        PlayType.HANDOFF: (7, 12),
+    POSSESSION_TIME = {  # segundos (média NBA ~14,5s por posse)
+        PlayType.TRANSITION: (4, 9),
+        PlayType.HALF_COURT: (13, 22),
+        PlayType.PICK_AND_ROLL: (11, 20),
+        PlayType.ISO: (11, 21),
+        PlayType.POST_UP: (11, 19),
+        PlayType.SPOT_UP: (10, 18),
+        PlayType.CUT: (8, 16),
+        PlayType.OFF_SCREEN: (10, 18),
+        PlayType.HANDOFF: (10, 18),
         PlayType.PUTBACK: (1, 3),
-        PlayType.FREE_THROW: (0, 0),  # tempo não conta
+        PlayType.FREE_THROW: (0, 0),
     }
 
     # Probabilidade base de cada tipo de jogada por esquema
@@ -171,9 +171,9 @@ class PlayByPlayEngine:
 
     # Probabilidade de a cesta ser assistida por tipo de jogada (NBA: ~60% das cestas)
     ASSIST_CHANCE = {
-        PlayType.PICK_AND_ROLL: 0.65, PlayType.HALF_COURT: 0.6, PlayType.SPOT_UP: 0.9,
-        PlayType.CUT: 0.9, PlayType.HANDOFF: 0.75, PlayType.TRANSITION: 0.5,
-        PlayType.POST_UP: 0.35, PlayType.ISO: 0.05, PlayType.OFF_SCREEN: 0.9,
+        PlayType.PICK_AND_ROLL: 0.75, PlayType.HALF_COURT: 0.72, PlayType.SPOT_UP: 0.95,
+        PlayType.CUT: 0.95, PlayType.HANDOFF: 0.85, PlayType.TRANSITION: 0.6,
+        PlayType.POST_UP: 0.4, PlayType.ISO: 0.08, PlayType.OFF_SCREEN: 0.95,
     }
 
     def __init__(self, home_coach: Tecnico, away_coach: Tecnico,
@@ -185,6 +185,11 @@ class PlayByPlayEngine:
         self.enable_injuries = enable_injuries
         self.injury_rate = injury_rate
         self.injuries: List[Dict[str, Any]] = []
+        self._second_chance = False
+        self._secs: Dict[int, float] = {}
+        self._targets: Dict[int, float] = {}
+        self._manual_until: Dict[int, float] = {}
+        self._starters: Dict[int, List[Jogador]] = {}
         self._started = False
         self._finished = False
         self._result: Optional[dict] = None
@@ -247,6 +252,10 @@ class PlayByPlayEngine:
         self.state.time_remaining = self.quarter_seconds if quarter <= 4 else self.overtime_seconds
         self.state.shot_clock = 24.0
         self._quarter_base = (self.state.home_score, self.state.away_score)
+        self.state.home_team_fouls = self.state.away_team_fouls = 0
+        if quarter in (1, 3):
+            for coach in (self.home, self.away):
+                self._bring_starters(coach)
         if quarter <= 4:
             self._emit("quarter_start", {"quarter": quarter})
         else:
@@ -283,7 +292,7 @@ class PlayByPlayEngine:
             return None
         self.start()
 
-        self._check_auto_substitutions()
+        self._rotation()
         play_type = self._choose_play_type()
         offense_home = self.state.home_possession
         result = self._simulate_possession(play_type)
@@ -295,7 +304,7 @@ class PlayByPlayEngine:
             self.state.home_possessions += 1
         else:
             self.state.away_possessions += 1
-        if result.rebound_type != "offensive":
+        if not self._second_chance:
             self.state.home_possession = not self.state.home_possession
 
         # Minutos, +/- e descanso do banco
@@ -305,10 +314,17 @@ class PlayByPlayEngine:
             for j in coach.todos_jogadores:
                 if id(j) in on_court:
                     j.adicionar_minutos(result.time_elapsed / 60)
+                    self._secs[id(j)] = self._secs.get(id(j), 0.0) + result.time_elapsed
+                    # desgaste em quadra conforme a resistência
+                    gain = result.time_elapsed / 14 * 0.55 * (1.45 - j.get_habilidade(Atributo.RESISTENCIA) / 100)
+                    if random.random() < gain % 1:
+                        gain += 1
+                    if int(gain):
+                        j.adicionar_fadiga(int(gain))
                     if diff:
                         j.ajustar_plus_minus(diff * sign)
                 else:
-                    j.recuperar_fadiga(2)
+                    j.recuperar_fadiga(2 if result.time_elapsed > 5 else 1)
 
         injury = self._check_injuries(result)
         play = self._play_to_dict(result, offense_home)
@@ -422,136 +438,355 @@ class PlayByPlayEngine:
         except ValueError:
             return False
         if ok:
+            self._manual_until[id(coach)] = self._elapsed() + 180  # respeita a escolha do técnico por 3 min
             self._emit("substitution", {"home": home, "out": player_out, "in": player_in})
         return bool(ok)
+
+
+
+    # ==================== POSSE DE BOLA (modelo calibrado NBA) ====================
+
+    # Mistura de zonas (garrafão, meia distância, três) por tipo de jogada
+    ZONE_MIX = {
+        PlayType.TRANSITION: (0.62, 0.08, 0.30),
+        PlayType.HALF_COURT: (0.30, 0.24, 0.46),
+        PlayType.PICK_AND_ROLL: (0.38, 0.27, 0.35),
+        PlayType.ISO: (0.32, 0.38, 0.30),
+        PlayType.POST_UP: (0.72, 0.28, 0.0),
+        PlayType.SPOT_UP: (0.05, 0.12, 0.83),
+        PlayType.CUT: (0.95, 0.05, 0.0),
+        PlayType.OFF_SCREEN: (0.0, 0.38, 0.62),
+        PlayType.HANDOFF: (0.30, 0.28, 0.42),
+        PlayType.PUTBACK: (1.0, 0.0, 0.0),
+    }
+    SHOOTING_FOUL = {ShotType.LAYUP: 0.25, ShotType.DUNK: 0.17, ShotType.MID_RANGE: 0.07,
+                     ShotType.THREE_POINT: 0.022}
+    BONUS_FOULS = 5  # a partir da 5ª falta coletiva no quarto: 2 lances livres
+
+    @staticmethod
+    def _rim_skill(j: Jogador) -> float:
+        return 0.7 * j.get_habilidade_efetiva(Atributo.LAYUP) + 0.3 * j.get_habilidade_efetiva(Atributo.FORCA)
+
+    @staticmethod
+    def _offense_rating(j: Jogador) -> float:
+        return (j.get_habilidade_efetiva(Atributo.ARREMESSO_2) + j.get_habilidade_efetiva(Atributo.ARREMESSO_3)
+                + j.get_habilidade_efetiva(Atributo.LAYUP) + j.get_habilidade_efetiva(Atributo.MANEJO)) / 4
+
+    def _zone_skill(self, j: Jogador, zone: str) -> float:
+        if zone == "three":
+            return j.get_habilidade_efetiva(Atributo.ARREMESSO_3)
+        if zone == "mid":
+            return j.get_habilidade_efetiva(Atributo.ARREMESSO_2)
+        return self._rim_skill(j)
+
+    def _possession_time(self, play_type: PlayType, offense: Tecnico) -> float:
+        lo, hi = self.POSSESSION_TIME.get(play_type, (12, 20))
+        pace = 1.06 - (offense.tatica.ritmo - 50) / 250
+        t = random.uniform(lo, hi) * pace
+        if self._second_chance:
+            t *= 0.55  # rebote ofensivo: relógio de 14s
+        return min(t, self.state.time_remaining)
+
+    def _choose_zone(self, play_type: PlayType, offense: Tecnico) -> str:
+        rim, mid, three = self.ZONE_MIX.get(play_type, self.ZONE_MIX[PlayType.HALF_COURT])
+        three *= offense.tatica.arremessos_3 / 40 * 1.3
+        rim *= offense.tatica.ataque_interior / 45
+        # quinteto sem chutadores arremessa menos de três
+        avg3 = sum(j.get_habilidade_efetiva(Atributo.ARREMESSO_3) for j in offense.titulares) / max(1, len(offense.titulares))
+        three *= max(0.4, (avg3 - 30) / 38)
+        return random.choices(["rim", "mid", "three"], weights=[rim, mid, three])[0]
+
+    def _choose_shooter(self, offense: Tecnico, zone: str) -> Optional[Jogador]:
+        """Quem arremessa: uso (estrelas chutam mais) x aptidão para a zona x cansaço."""
+        cands = [j for j in offense.titulares if j.pode_jogar]
+        if not cands:
+            return None
+        exp = {"three": 1.8, "mid": 0.9, "rim": 1.1}[zone]
+        weights = []
+        for j in cands:
+            usage = (self._offense_rating(j) / 70) ** 0.6
+            fit = max(0.03, (self._zone_skill(j, zone) - 30) / 40) ** exp
+            weights.append(usage * fit * (1 - j.fadiga / 200))
+        return random.choices(cands, weights=weights)[0]
+
+    def _build_shot(self, zone: str, play_type: PlayType, shooter: Jogador, defender: Optional[Jogador],
+                    offense: Tecnico, defense: Tecnico):
+        pressure = (defense.tatica.pressao_defensiva - 50) / 300
+        if zone == "three":
+            shot_type = ShotType.THREE_POINT
+            dist = random.uniform(22, 26.5) if random.random() < 0.9 else random.uniform(26.5, 31)
+            d_skill = defender.get_habilidade_efetiva(Atributo.PERIMETRO) if defender else 50
+            contested = random.random() < 0.42 + (d_skill - 65) / 250 + pressure - (0.15 if play_type == PlayType.SPOT_UP else 0)
+            skill = shooter.get_habilidade_efetiva(Atributo.ARREMESSO_3)
+        elif zone == "mid":
+            shot_type = ShotType.MID_RANGE
+            dist = random.uniform(8, 21)
+            d_skill = defender.get_habilidade_efetiva(Atributo.PERIMETRO) if defender else 50
+            contested = random.random() < 0.55 + (d_skill - 65) / 250 + pressure
+            skill = shooter.get_habilidade_efetiva(Atributo.ARREMESSO_2)
+        else:
+            d_skill = (0.6 * defender.get_habilidade_efetiva(Atributo.INTERIOR)
+                       + 0.4 * defender.get_habilidade_efetiva(Atributo.TOCO)) if defender else 50
+            dunk_p = (shooter.get_habilidade_efetiva(Atributo.SALTO) - 45) / 160 + (shooter.altura - 196) / 90
+            if play_type in (PlayType.TRANSITION, PlayType.CUT, PlayType.PUTBACK):
+                dunk_p += 0.12
+            if random.random() < max(0.02, min(0.55, dunk_p)):
+                shot_type, dist = ShotType.DUNK, random.uniform(0.5, 2)
+                skill = 0.5 * shooter.get_habilidade_efetiva(Atributo.SALTO) + 0.5 * self._rim_skill(shooter)
+            else:
+                shot_type, dist = ShotType.LAYUP, random.uniform(1, 7)
+                skill = self._rim_skill(shooter)
+            open_bonus = 0.25 if play_type in (PlayType.TRANSITION, PlayType.CUT) else 0
+            contested = random.random() < 0.55 + (d_skill - 65) / 250 + pressure - open_bonus
+        ctx = self._create_shot_context(
+            shooter, defender, shot_type, dist, is_contested=contested,
+            is_catch_and_shoot=play_type in (PlayType.SPOT_UP, PlayType.OFF_SCREEN, PlayType.CUT, PlayType.TRANSITION),
+            is_off_dribble=play_type in (PlayType.ISO, PlayType.PICK_AND_ROLL, PlayType.HANDOFF),
+            offense=offense, defense=defense)
+        ctx.distance_feet = dist
+        ctx.shooter_skill = skill
+        ctx.defender_skill = d_skill
+        return shot_type, ctx
+
+    def _ft_pct(self, j: Jogador) -> float:
+        touch = 0.6 * j.get_habilidade(Atributo.ARREMESSO_2) + 0.4 * j.get_habilidade(Atributo.ARREMESSO_3)
+        return 0.755 + 0.0050 * (touch - 70)
+
+    def _team_fouls(self, defense_is_home: bool) -> int:
+        return self.state.home_team_fouls if defense_is_home else self.state.away_team_fouls
+
+    def _commit_foul(self, fouler: Jogador, defense_is_home: bool) -> None:
+        fouler.adicionar_falta()
+        if defense_is_home:
+            self.state.home_fouls += 1
+            self.state.home_team_fouls += 1
+        else:
+            self.state.away_fouls += 1
+            self.state.away_team_fouls += 1
 
     def _simulate_possession(self, play_type: PlayType) -> PossessionResult:
         """Simula uma posse de bola completa."""
         offense = self.home if self.state.home_possession else self.away
         defense = self.away if self.state.home_possession else self.home
         is_home = self.state.home_possession
+        time_elapsed = self._possession_time(play_type, offense)
+        self._second_chance = False
 
-        # Tempo da posse
-        min_t, max_t = self.POSSESSION_TIME.get(play_type, (10, 16))
-        time_elapsed = random.uniform(min_t, max_t)
-        time_elapsed = min(time_elapsed, self.state.time_remaining, self.state.shot_clock)
-
-        # Escolher jogadores
-        shooter = offense.escolher_arremessador()
-        passer = offense.escolher_passador(excluir=shooter)
-        defender = defense.escolher_defensor(shooter) if shooter else None
-
-        if not shooter:
+        handler = offense.escolher_passador()
+        if handler is None:
             return self._empty_possession(play_type, time_elapsed)
 
-        # Turnover (com chance de roubo do defensor)
-        handler = passer if (passer and random.random() < 0.45) else shooter
-        if play_type != PlayType.PUTBACK:
-            tov = self._try_turnover(handler, defense, is_home, play_type, time_elapsed)
-            if tov is not None:
-                return tov
+        # Fim de jogo: quem perde de 3 a 8 faz falta para parar o relógio
+        lead = (self.state.home_score - self.state.away_score) * (1 if is_home else -1)
+        late_game = self.state.quarter >= 4 and self.state.time_remaining <= 60
+        if late_game and 3 <= lead <= 8 and random.random() < 0.8:
+            def_players = [j for j in defense.titulares if j.pode_jogar]
+            on_court = [j for j in offense.titulares if j.pode_jogar]
+            if def_players and on_court:
+                fouler = random.choice(def_players)
+                self._commit_foul(fouler, not is_home)
+                fouled = random.choice(on_court)
+                return self._free_throw_trip(fouled, fouler, 2, play_type, min(self.state.time_remaining, random.uniform(2, 6)),
+                                             offense, defense, is_home, "intentional")
+        if late_game and -3 <= lead <= 2:  # posse decisiva: gasta o relógio
+            time_elapsed = min(self.state.time_remaining, max(time_elapsed, min(22, self.state.time_remaining - 1)))
 
-        # Adicionar fadiga
-        shooter.adicionar_fadiga(random.randint(1, 3))
-        if defender:
-            defender.adicionar_fadiga(random.randint(1, 2))
+        # Erro de ataque / roubo
+        tov = self._try_turnover(handler, defense, is_home, play_type, time_elapsed)
+        if tov is not None:
+            return tov
 
-        # Determinar tipo de arremesso baseado na jogada
-        shot_type, shot_context = self._determine_shot(play_type, shooter, defender, offense, defense)
+        # Falta comum (sem arremesso): no bônus vira 2 lances livres
+        if random.random() < 0.07 + (defense.tatica.pressao_defensiva - 50) / 1000:
+            def_players = [j for j in defense.titulares if j.pode_jogar]
+            if def_players:
+                fouler = random.choice(def_players)
+                self._commit_foul(fouler, not is_home)
+                if self._team_fouls(not is_home) >= self.BONUS_FOULS:
+                    fouled = self._choose_shooter(offense, "rim") or handler
+                    return self._free_throw_trip(fouled, fouler, 2, play_type, time_elapsed * 0.6,
+                                                 offense, defense, is_home, "bonus")
 
-        if shot_type == ShotType.FREE_THROW:
-            return self._simulate_free_throws(shooter, offense, defense, time_elapsed)
+        zone = self._choose_zone(play_type, offense)
+        if late_game and lead == -3:
+            zone = "three"  # precisa da bola de três para empatar
+        shooter = self._choose_shooter(offense, zone) or handler
+        passer = offense.escolher_passador(excluir=shooter)
+        defender = defense.escolher_defensor(shooter)
+        shot_type, ctx = self._build_shot(zone, play_type, shooter, defender, offense, defense)
 
-        # Falta no arremesso: 2 ou 3 lances livres
-        foul_chance = 0.16 if shot_type in (ShotType.LAYUP, ShotType.DUNK) else 0.06
-        if defender and random.random() < foul_chance:
-            return self._shooting_foul(shooter, defender, offense, defense, shot_type, play_type, time_elapsed, is_home)
+        # Falta no arremesso (com chance de cesta e falta)
+        if defender and random.random() < self.SHOOTING_FOUL[shot_type]:
+            return self._shooting_foul(shooter, defender, offense, defense, shot_type, play_type,
+                                       time_elapsed, is_home, ctx)
 
-        # Simular arremesso
-        shooter_attrs = self._get_player_attrs(shooter)
-        defender_attrs = self._get_player_attrs(defender) if defender else None
-        outcome = ShotPhysics.simulate_shot(shot_context, shooter_attrs, defender_attrs)
+        outcome = ShotPhysics.simulate_shot(ctx, self._get_player_attrs(shooter),
+                                            self._get_player_attrs(defender) if defender else None)
+        result = self._process_shot_result(play_type, shooter, passer, defender, outcome,
+                                           offense, defense, is_home, time_elapsed, shot_type)
 
-        # Processar resultado
-        result = self._process_shot_result(
-            play_type, shooter, passer, defender, outcome,
-            offense, defense, is_home, time_elapsed, shot_type
-        )
+        if not outcome.made:
+            rebounder, offensive = self._simulate_rebound(offense, defense, shot_type)
+            result.rebound_id = rebounder.nome if rebounder else None
+            result.rebound_type = "offensive" if offensive else "defensive"
+            if offensive and rebounder and random.random() < 0.42 and not late_game:
+                result = self._putback(result, rebounder, offense, defense, is_home)
+            elif offensive:
+                self._second_chance = True
 
-        # Rebote se errou
-        if not outcome.made and outcome.result != ShotResult.BLOCKED:
-            rebound_result = self._simulate_rebound(outcome, offense, defense, is_home)
-            result.rebound_id = rebound_result[0]
-            result.rebound_type = "offensive" if rebound_result[2] else "defensive"
-
-            if result.rebound_type == "offensive":
-                # Putback attempt
-                putback_shooter = self._find_player_by_id(offense, rebound_result[0])
-                if putback_shooter:
-                    putback_result = self._simulate_putback(putback_shooter, defense, is_home)
-                    if putback_result.made:
-                        putback_shooter.registrar_arremesso_2(True)
-                    else:
-                        putback_shooter.registrar_arremesso_2(False)
-                    if putback_result.made:
-                        result.points_scored += putback_result.points
-                        result.shot_outcome = putback_result
-                        self._add_score(putback_result.points, is_home)
-                        self._record_score_event(putback_shooter, putback_result.points, is_home)
-
-        # Atualizar momentum
-        if outcome.made:
-            self.momentum.record_shot(
-                shooter.nome, offense.nome, True, outcome.points,
-                shot_type.value, self.state.time_remaining, is_home
-            )
-        else:
-            self.momentum.record_shot(
-                shooter.nome, offense.nome, False, 0,
-                shot_type.value, self.state.time_remaining, is_home
-            )
-
+        self.momentum.record_shot(shooter.nome, offense.nome, outcome.made, outcome.points if outcome.made else 0,
+                                  shot_type.value, self.state.time_remaining, is_home)
         return result
+
+    def _putback(self, result: PossessionResult, player: Jogador, offense: Tecnico, defense: Tecnico,
+                 is_home: bool) -> PossessionResult:
+        """Rebote ofensivo com finalização imediata."""
+        defender = defense.escolher_defensor(player)
+        shot_type, ctx = self._build_shot("rim", PlayType.PUTBACK, player, defender, offense, defense)
+        ctx.is_contested = random.random() < 0.6
+        out = ShotPhysics.simulate_shot(ctx, self._get_player_attrs(player), None)
+        player.registrar_arremesso_2(out.made)
+        if out.made:
+            result.points_scored += out.points
+            result.shot_outcome = out
+            self._add_score(out.points, is_home)
+            self._record_score_event(player, out.points, is_home)
+            result.description += f" {player.nome} pega o rebote e põe para dentro!"
+            result.rebound_type = "offensive"
+        else:
+            reb, off = self._simulate_rebound(offense, defense, ShotType.LAYUP)
+            result.rebound_type = "offensive" if off else "defensive"
+            result.rebound_id = reb.nome if reb else result.rebound_id
+            result.description += f" {player.nome} tenta o rebote ofensivo e erra."
+            if off:
+                self._second_chance = True
+        return result
+
+    def _simulate_rebound(self, offense: Tecnico, defense: Tecnico, shot_type: ShotType):
+        """Disputa de rebote: ~24% ofensivos na NBA; quem pega depende de altura e habilidade."""
+        off_p = [j for j in offense.titulares if j.pode_jogar] or list(offense.titulares)
+        def_p = [j for j in defense.titulares if j.pode_jogar] or list(defense.titulares)
+        if not off_p or not def_p:
+            return None, False
+        avg = lambda ps, a: sum(j.get_habilidade_efetiva(a) + (j.altura - 200) * 0.6 for j in ps) / len(ps)
+        p_off = 0.245 + (avg(off_p, Atributo.REBOTE_OFENSIVO) - avg(def_p, Atributo.REBOTE_DEFENSIVO)) / 260
+        p_off += (offense.tatica.rebote_ofensivo - 50) / 600
+        if shot_type == ShotType.THREE_POINT:
+            p_off += 0.02  # rebotes longos
+        offensive = random.random() < max(0.10, min(0.40, p_off))
+        if random.random() < 0.10:  # rebote coletivo (bola na linha de fundo, etc.)
+            return None, offensive
+        pool = off_p if offensive else def_p
+        attr = Atributo.REBOTE_OFENSIVO if offensive else Atributo.REBOTE_DEFENSIVO
+        weights = [max(1.0, j.get_habilidade_efetiva(attr) - 30 + (j.altura - 180) * 0.9) ** 1.6 for j in pool]
+        player = random.choices(pool, weights=weights)[0]
+        if offensive:
+            player.registrar_rebote_ofensivo()
+        else:
+            player.registrar_rebote_defensivo()
+        return player, offensive
+
+    def _free_throw_trip(self, shooter: Jogador, fouler: Optional[Jogador], n: int, play_type: PlayType,
+                         time_elapsed: float, offense: Tecnico, defense: Tecnico, is_home: bool,
+                         foul_type: str, and_one_points: int = 0) -> PossessionResult:
+        pct = self._ft_pct(shooter)
+        pct *= 1 - shooter.fadiga / 100 * 0.05
+        pct += self.momentum.get_combined_modifier(shooter.nome, offense.nome, is_home) * 0.02
+        pct = max(0.35, min(0.95, pct))
+        made, last_made = 0, True
+        for _ in range(n):
+            last_made = random.random() < pct
+            shooter.registrar_lance_livre(last_made)
+            if last_made:
+                made += 1
+                self._add_score(1, is_home)
+                self._record_score_event(shooter, 1, is_home)
+        total = made + and_one_points
+        team = "Casa" if is_home else "Fora"
+        who = f"Falta de {fouler.nome}: " if fouler else ""
+        if and_one_points:
+            desc = (f"Q{self.state.quarter} {self._format_time(self.state.time_remaining)} {team} - "
+                    f"{shooter.nome} converte com falta de {fouler.nome}! " + ("E o lance livre também." if made else "Mas erra o lance livre."))
+        else:
+            desc = (f"Q{self.state.quarter} {self._format_time(self.state.time_remaining)} {team} - "
+                    f"{who}{shooter.nome} converte {made}/{n} lances livres")
+        outcome = ShotOutcome(result=ShotResult.MADE if total else ShotResult.MISSED_SHORT, made=total > 0,
+                              points=total, x_coord=0, y_coord=19, release_height=7, arc_height=14,
+                              entry_angle=45, spin_rate=140, description=desc)
+        res = PossessionResult(
+            play_type=play_type, shooter_id=shooter.nome, shooter_name=shooter.nome,
+            defender_id=fouler.nome if fouler else None, defender_name=fouler.nome if fouler else "N/A",
+            shot_type=ShotType.FREE_THROW, shot_outcome=outcome, points_scored=total,
+            foul_type=foul_type, time_elapsed=time_elapsed, description=desc)
+        if not last_made:  # rebote do último lance livre (quase sempre da defesa)
+            off_p = [j for j in offense.titulares if j.pode_jogar]
+            def_p = [j for j in defense.titulares if j.pode_jogar]
+            offensive = bool(off_p) and random.random() < 0.13
+            pool = off_p if offensive else def_p
+            if pool:
+                r = max(pool, key=lambda j: j.altura + random.uniform(0, 25))
+                (r.registrar_rebote_ofensivo if offensive else r.registrar_rebote_defensivo)()
+                res.rebound_id, res.rebound_type = r.nome, "offensive" if offensive else "defensive"
+                self._second_chance = offensive
+        return res
 
     def _shooting_foul(self, shooter: Jogador, defender: Jogador, offense: Tecnico, defense: Tecnico,
                        shot_type: ShotType, play_type: PlayType, time_elapsed: float,
-                       is_home: bool) -> PossessionResult:
-        defender.adicionar_falta()
-        if is_home:
-            self.state.away_fouls += 1
+                       is_home: bool, ctx: Optional[ShotContext] = None) -> PossessionResult:
+        self._commit_foul(defender, not is_home)
+        if ctx is not None:
+            ctx.is_contested = True
+            and_one = random.random() < ShotPhysics.calculate_make_probability(ctx) * 0.55
         else:
-            self.state.home_fouls += 1
+            and_one = False
+        if and_one:
+            pts = 3 if shot_type == ShotType.THREE_POINT else 2
+            (shooter.registrar_arremesso_3 if pts == 3 else shooter.registrar_arremesso_2)(True)
+            self._add_score(pts, is_home)
+            self._record_score_event(shooter, pts, is_home)
+            passer = offense.escolher_passador(excluir=shooter)
+            assist = None
+            if passer and random.random() < self.ASSIST_CHANCE.get(play_type, 0) * 0.8:
+                passer.registrar_assistencia()
+                assist = passer.nome
+            res = self._free_throw_trip(shooter, defender, 1, play_type, time_elapsed, offense, defense,
+                                        is_home, "and_one", and_one_points=pts)
+            res.assist_id = assist
+            x, y = ShotPhysics._get_shot_coordinates(shot_type, ctx.distance_feet)
+            res.shot_outcome.x_coord, res.shot_outcome.y_coord = x, y
+            res.shot_type = shot_type
+            return res
         n = 3 if shot_type == ShotType.THREE_POINT else 2
-        made = 0
-        last = None
-        for _ in range(n):
-            last = self._simulate_free_throws(shooter, offense, defense, 0)
-            made += last.points_scored
-        team = "Casa" if is_home else "Fora"
-        desc = (f"Q{self.state.quarter} {self._format_time(self.state.time_remaining)} {team} - "
-                f"Falta de {defender.nome}: {shooter.nome} converte {made}/{n} lances livres")
-        last.play_type = play_type
-        last.defender_id, last.defender_name = defender.nome, defender.nome
-        last.points_scored = made
-        last.foul_type = "shooting"
-        last.time_elapsed = time_elapsed
-        last.description = desc
-        last.shot_outcome.made = made > 0
-        last.shot_outcome.points = made
-        return last
+        return self._free_throw_trip(shooter, defender, n, play_type, time_elapsed, offense, defense,
+                                     is_home, "shooting")
 
     def _try_turnover(self, handler: Jogador, defense: Tecnico, is_home: bool,
                       play_type: PlayType, time_elapsed: float) -> Optional[PossessionResult]:
-        """~13% das posses terminam em erro; parte delas é roubo de bola."""
-        defender = defense.escolher_defensor(handler)
+        """~13,5% das posses terminam em erro; ~55% delas são roubos e ~10% faltas de ataque."""
+        offense = self.home if is_home else self.away
+        on_court = [j for j in offense.titulares if j.pode_jogar]
+        if on_court and random.random() < 0.45:  # erro de outro jogador (passe, pé, 3 segundos...)
+            handler = random.choices(on_court, weights=[(self._offense_rating(j) / 70) ** 2 for j in on_court])[0]
+        defs = [j for j in defense.titulares if j.pode_jogar]
+        defender = (random.choices(defs, weights=[max(1, j.get_habilidade_efetiva(Atributo.ROUBO) - 30) ** 1.5 for j in defs])[0]
+                    if defs else None)
         manejo = handler.get_habilidade_efetiva(Atributo.MANEJO)
-        roubo = defender.get_habilidade_efetiva(Atributo.ROUBO) if defender else 50
-        chance = max(0.06, min(0.22, 0.13 + (roubo - manejo) / 400))
-        if random.random() >= chance:
+        roubo = sum(j.get_habilidade_efetiva(Atributo.ROUBO) for j in defs) / len(defs) if defs else 55
+        chance = 0.104 + (roubo - 55) / 450 - (manejo - 65) / 600 + (defense.tatica.pressao_defensiva - 50) / 800
+        if random.random() >= max(0.07, min(0.22, chance)):
             return None
         handler.registrar_turnover()
-        steal = defender is not None and random.random() < 0.55
-        offense = self.home if is_home else self.away
+        if random.random() < 0.10:  # falta de ataque
+            handler.adicionar_falta()
+            team = "Casa" if is_home else "Fora"
+            return PossessionResult(
+                play_type=play_type, shooter_id=handler.nome, shooter_name=handler.nome, defender_id=None,
+                defender_name="N/A", shot_type=None, shot_outcome=None, points_scored=0,
+                turnover_type="offensive_foul", foul_type="offensive",
+                time_elapsed=min(time_elapsed, random.uniform(4, 14)),
+                description=(f"Q{self.state.quarter} {self._format_time(self.state.time_remaining)} {team} - "
+                             f"Falta de ataque de {handler.nome}"))
+        steal = defender is not None and random.random() < 0.61
         self.momentum.record_turnover(handler.nome, offense.nome, is_home, self.state.time_remaining)
         if steal:
             defender.registrar_roubo()
@@ -565,7 +800,7 @@ class PlayByPlayEngine:
             defender_id=defender.nome if defender else None,
             defender_name=defender.nome if defender else "N/A", shot_type=None, shot_outcome=None,
             points_scored=0, turnover_type="steal" if steal else "error",
-            time_elapsed=min(time_elapsed, random.uniform(3, 12)), description=desc,
+            time_elapsed=min(time_elapsed, random.uniform(4, 14)), description=desc,
         )
 
     def _choose_play_type(self) -> PlayType:
@@ -597,110 +832,6 @@ class PlayByPlayEngine:
         weights = list(dist.values())
         return random.choices(plays, weights=weights)[0]
 
-    def _determine_shot(self, play_type: PlayType, shooter: Jogador,
-                        defender: Optional[Jogador], offense: Tecnico,
-                        defense: Tecnico) -> tuple:
-        """Determina tipo e contexto do arremesso."""
-        # Atributos do arremessador
-        attrs = self._get_player_attrs(shooter)
-
-        # Posição base
-        pos = shooter.posicao
-
-        # Lógica por tipo de jogada
-        if play_type == PlayType.TRANSITION:
-            # Transição: layup/dunk ou 3 em transição
-            if attrs.get(Atributo.VELOCIDADE, 50) > 70 and random.random() < 0.3:
-                return ShotType.THREE_POINT, self._create_shot_context(
-                    shooter, defender, ShotType.THREE_POINT, 24,
-                    is_contested=False, is_catch_and_shoot=True, is_off_dribble=False,
-                    offense=offense, defense=defense
-                )
-            return ShotType.LAYUP, self._create_shot_context(
-                shooter, defender, ShotType.LAYUP, 3,
-                is_contested=random.random() < 0.4, is_catch_and_shoot=True, is_off_dribble=False,
-                offense=offense, defense=defense
-            )
-
-        elif play_type == PlayType.PICK_AND_ROLL:
-            # PnR: mid-range ou 3 do ball handler, ou roll para layup
-            roll_man = self._find_roll_man(offense)
-            if roll_man and random.random() < 0.35:
-                return ShotType.LAYUP, self._create_shot_context(
-                    roll_man, defender, ShotType.LAYUP, 4,
-                    is_contested=random.random() < 0.3, is_catch_and_shoot=True, is_off_dribble=False,
-                    offense=offense, defense=defense
-                )
-            return ShotType.MID_RANGE, self._create_shot_context(
-                shooter, defender, ShotType.MID_RANGE, 15,
-                is_contested=random.random() < 0.6, is_catch_and_shoot=False, is_off_dribble=True,
-                offense=offense, defense=defense
-            )
-
-        elif play_type == PlayType.ISO:
-            # ISO: arremesso do criador
-            if attrs.get(Atributo.ARREMESSO_3, 50) > 75 and random.random() < 0.4:
-                return ShotType.THREE_POINT, self._create_shot_context(
-                    shooter, defender, ShotType.THREE_POINT, 25,
-                    is_contested=True, is_catch_and_shoot=False, is_off_dribble=True,
-                    offense=offense, defense=defense
-                )
-            return ShotType.MID_RANGE, self._create_shot_context(
-                shooter, defender, ShotType.MID_RANGE, 16,
-                is_contested=True, is_catch_and_shoot=False, is_off_dribble=True,
-                offense=offense, defense=defense
-            )
-
-        elif play_type == PlayType.POST_UP:
-            # Post up: layup/hook shot
-            return ShotType.LAYUP, self._create_shot_context(
-                shooter, defender, ShotType.LAYUP, 5,
-                is_contested=True, is_catch_and_shoot=False, is_off_dribble=True,
-                offense=offense, defense=defense
-            )
-
-        elif play_type == PlayType.SPOT_UP:
-            # Catch & shoot 3
-            return ShotType.THREE_POINT, self._create_shot_context(
-                shooter, defender, ShotType.THREE_POINT, 24,
-                is_contested=random.random() < 0.5, is_catch_and_shoot=True, is_off_dribble=False,
-                offense=offense, defense=defense
-            )
-
-        elif play_type == PlayType.CUT:
-            # Cut: layup/dunk
-            return ShotType.LAYUP, self._create_shot_context(
-                shooter, defender, ShotType.LAYUP, 3,
-                is_contested=random.random() < 0.3, is_catch_and_shoot=True, is_off_dribble=False,
-                offense=offense, defense=defense
-            )
-
-        elif play_type == PlayType.PUTBACK:
-            return ShotType.LAYUP, self._create_shot_context(
-                shooter, defender, ShotType.LAYUP, 2,
-                is_contested=random.random() < 0.2, is_catch_and_shoot=True, is_off_dribble=False,
-                offense=offense, defense=defense
-            )
-
-        # Default: half court offense
-        shot_choice = random.choices(
-            [ShotType.THREE_POINT, ShotType.MID_RANGE, ShotType.LAYUP],
-            weights=[
-                offense.tatica.arremessos_3 / 100 * 0.6,
-                (100 - offense.tatica.arremessos_3) / 100 * 0.6 * 0.7,
-                offense.tatica.ataque_interior / 100 * 0.4
-            ]
-        )[0]
-
-        dist_map = {ShotType.THREE_POINT: 24, ShotType.MID_RANGE: 16, ShotType.LAYUP: 6}
-        context = self._create_shot_context(
-            shooter, defender, shot_choice, dist_map[shot_choice],
-            is_contested=random.random() < 0.65,
-            is_catch_and_shoot=shot_choice == ShotType.THREE_POINT and random.random() < 0.5,
-            is_off_dribble=shot_choice != ShotType.THREE_POINT,
-            offense=offense, defense=defense
-        )
-        return shot_choice, context
 
     def _create_shot_context(self, shooter: Jogador, defender: Optional[Jogador],
                              shot_type: ShotType, distance: float,
@@ -754,21 +885,22 @@ class PlayByPlayEngine:
             self._record_score_event(shooter, points, is_home)
 
         else:
-            if outcome.result != ShotResult.BLOCKED:
-                if shot_type == ShotType.THREE_POINT:
-                    shooter.registrar_arremesso_3(False)
-                else:
-                    shooter.registrar_arremesso_2(False)
+            if shot_type == ShotType.THREE_POINT:
+                shooter.registrar_arremesso_3(False)
+            else:
+                shooter.registrar_arremesso_2(False)
 
             # Bloqueio
             if outcome.result == ShotResult.BLOCKED and defender:
+                if shot_type in (ShotType.LAYUP, ShotType.DUNK):  # ajuda no garrafão: pivôs dão mais tocos
+                    defs = [j for j in defense.titulares if j.pode_jogar] or [defender]
+                    defender = random.choices(defs, weights=[max(1, j.get_habilidade_efetiva(Atributo.TOCO) - 35 + (j.altura - 195)) ** 1.5
+                                                             + (40 if j is defender else 0) for j in defs])[0]
                 defender.registrar_toco()
                 self.momentum.record_defensive_play(defender.nome, defense.nome, "block", is_home, self.state.time_remaining)
 
-        # Fadiga extra por esforço
-        shooter.adicionar_fadiga(2)
-        if defender:
-            defender.adicionar_fadiga(1)
+        if random.random() < 0.5:
+            shooter.adicionar_fadiga(1)
 
         # Descrição
         desc = self._generate_play_description(play_type, shooter, passer, defender, outcome, is_home)
@@ -788,86 +920,8 @@ class PlayByPlayEngine:
             momentum_events=[]
         )
 
-    def _simulate_rebound(self, shot: ShotOutcome, offense: Tecnico, defense: Tecnico,
-                          is_home: bool) -> tuple:
-        """Simula disputa de rebote."""
-        off_players = [j for j in offense.titulares if j.pode_jogar]
-        def_players = [j for j in defense.titulares if j.pode_jogar]
 
-        # Fallback se ninguém puder jogar
-        if not off_players:
-            off_players = [j for j in offense.titulares]
-        if not def_players:
-            def_players = [j for j in defense.titulares]
-        if not off_players and not def_players:
-            # Last resort - return dummy
-            return ("unknown", "defense", False)
 
-        pid, side, offensive = ReboundPhysics.simulate_rebound(shot, off_players, def_players, shooter_pos="")
-        pool = off_players if offensive else def_players
-        # quem pega o rebote: ponderado por altura e habilidade de rebote (distribuição realista)
-        attr = Atributo.REBOTE_OFENSIVO if offensive else Atributo.REBOTE_DEFENSIVO
-        weights = [max(1.0, (j.get_habilidade_efetiva(attr) - 30) * 1.0 + (j.altura - 180) * 0.8) ** 1.3 for j in pool]
-        player = random.choices(pool, weights=weights)[0]
-        if offensive:
-            player.registrar_rebote_ofensivo()
-        else:
-            player.registrar_rebote_defensivo()
-        return (player.nome, side, offensive)
-
-    def _simulate_putback(self, shooter: Jogador, defense: Tecnico, is_home: bool) -> ShotOutcome:
-        """Simula tentativa de putback."""
-        defender = defense.escolher_defensor(shooter)
-        context = self._create_shot_context(
-            shooter, defender, ShotType.LAYUP, 2,
-            is_contested=True, is_catch_and_shoot=True, is_off_dribble=False,
-            offense=self.home if is_home else self.away, defense=defense
-        )
-        return ShotPhysics.simulate_shot(context, self._get_player_attrs(shooter),
-                                         self._get_player_attrs(defender) if defender else None)
-
-    def _simulate_free_throws(self, shooter: Jogador, offense: Tecnico,
-                              defense: Tecnico, time_elapsed: float) -> PossessionResult:
-        """Simula lances livres."""
-        ft_attrs = self._get_player_attrs(shooter)
-        ft_pct = ft_attrs.get('free_throw', 75) / 100
-
-        # Ajustes
-        ft_pct *= (1 - shooter.fadiga / 100 * 0.1)
-        ft_pct += self.momentum.get_combined_modifier(shooter.nome, offense.nome, self.state.home_possession)
-        ft_pct = max(0.35, min(0.95, ft_pct))
-
-        made = random.random() < ft_pct
-        points = 1 if made else 0
-
-        if made:
-            shooter.registrar_lance_livre(True)
-            self._add_score(1, self.state.home_possession)
-            self._record_score_event(shooter, 1, self.state.home_possession)
-        else:
-            shooter.registrar_lance_livre(False)
-
-        outcome = ShotOutcome(
-            result=ShotResult.MADE if made else ShotResult.MISSED_SHORT,
-            made=made,
-            points=points,
-            x_coord=0, y_coord=15,
-            release_height=7, arc_height=14, entry_angle=45, spin_rate=140,
-            description="Lance livre " + ("convertido" if made else "errado")
-        )
-
-        return PossessionResult(
-            play_type=PlayType.FREE_THROW,
-            shooter_id=shooter.nome,
-            shooter_name=shooter.nome,
-            defender_id=None,
-            defender_name="N/A",
-            shot_type=ShotType.FREE_THROW,
-            shot_outcome=outcome,
-            points_scored=points,
-            time_elapsed=0,
-            description=f"Lance livre de {shooter.nome} - {'convertido' if made else 'errado'}"
-        )
 
     def _get_player_attrs(self, jogador: Jogador) -> dict:
         """Extrai atributos relevantes do jogador."""
@@ -882,12 +936,6 @@ class PlayByPlayEngine:
             **{attr.value: jogador.get_habilidade(attr) for attr in Atributo}
         }
 
-    def _find_roll_man(self, offense: Tecnico) -> Optional[Jogador]:
-        """Encontra o 'roll man' no pick and roll (geralmente pivô)."""
-        bigs = [j for j in offense.titulares if j.posicao == Posicao.PIVO and j.pode_jogar]
-        if bigs:
-            return max(bigs, key=lambda j: j.get_habilidade_efetiva(Atributo.LAYUP))
-        return None
 
     def _find_player_by_id(self, coach: Tecnico, player_id: str) -> Optional[Jogador]:
         for j in coach.todos_jogadores:
@@ -1051,11 +1099,100 @@ class PlayByPlayEngine:
                     return info
         return None
 
-    def _check_auto_substitutions(self) -> None:
-        """Verifica e executa substituições automáticas."""
-        for coach in [self.home, self.away]:
-            for cansado in coach.verificar_substituicoes_necessarias():
-                coach.auto_substituir(cansado)
+    # ==================== ROTAÇÃO (minutos-alvo como um técnico da NBA) ====================
+
+    STARTER_MINUTES = [36, 34, 33, 32, 31]
+    BENCH_MINUTES = [24, 20, 16, 10, 4]
+
+    def _elapsed(self) -> float:
+        q = self.state.quarter
+        if q <= 4:
+            return (q - 1) * self.quarter_seconds + (self.quarter_seconds - self.state.time_remaining)
+        return 4 * self.quarter_seconds
+
+    def _init_rotation(self, coach: Tecnico) -> None:
+        key = lambda j: j.overall
+        starters = sorted(coach.titulares, key=key, reverse=True)
+        bench = sorted(coach.reservas, key=key, reverse=True)
+        scale = self.quarter_seconds / 720
+        for j, m in zip(starters, self.STARTER_MINUTES):
+            self._targets[id(j)] = m * 60 * scale
+        for i, j in enumerate(bench):
+            self._targets[id(j)] = (self.BENCH_MINUTES[i] if i < len(self.BENCH_MINUTES) else 0) * 60 * scale
+        self._starters[id(coach)] = list(coach.titulares)
+
+    def _foul_trouble(self, j: Jogador) -> bool:
+        q = self.state.quarter
+        f = j.stats.faltas_pessoais
+        if q >= 4:
+            return f >= Jogador.LIMITE_FALTAS - 1 and self.state.time_remaining > 360
+        return f >= q + 1
+
+    def _swap(self, coach: Tecnico, out: Jogador, inn: Jogador) -> bool:
+        try:
+            if coach.substituir(out, inn):
+                self._emit("substitution", {"home": coach is self.home, "out": out.nome, "in": inn.nome, "auto": True})
+                return True
+        except ValueError:
+            pass
+        return False
+
+    def _bring_starters(self, coach: Tecnico) -> None:
+        if id(coach) not in self._starters:
+            self._init_rotation(coach)
+        for st in self._starters[id(coach)]:
+            if st in coach.titulares or not st.disponivel or st not in coach.reservas:
+                continue
+            # tira quem não é titular (prioriza mesma posição)
+            outs = [j for j in coach.titulares if j not in self._starters[id(coach)]]
+            if not outs:
+                break
+            out = next((j for j in outs if j.posicao == st.posicao), outs[0])
+            self._swap(coach, out, st)
+
+    def _rotation(self) -> None:
+        for coach in (self.home, self.away):
+            if id(coach) not in self._starters:
+                self._init_rotation(coach)
+            self._rotate(coach)
+
+    def _rotate(self, coach: Tecnico) -> None:
+        """Uma troca por bola morta: quem está mais 'devendo' minutos entra no lugar de quem passou da cota."""
+        elapsed = self._elapsed()
+        forced = [j for j in coach.titulares if not j.pode_jogar or j.fadiga > 90 or self._foul_trouble(j)]
+        if not forced and self._manual_until.get(id(coach), -1) > elapsed:
+            return
+        bench = [j for j in coach.reservas if j.disponivel and not self._foul_trouble(j)]
+        if not bench:
+            return
+        frac = min(1.0, elapsed / (4 * self.quarter_seconds))
+        lead = (self.state.home_score - self.state.away_score) * (1 if coach is self.home else -1)
+        target = lambda j: self._targets.get(id(j), 0.0)
+        need = lambda j: target(j) * max(frac, 0.02) - self._secs.get(id(j), 0.0)
+        q, trem = self.state.quarter, self.state.time_remaining
+        if forced:
+            out = forced[0]
+            cands = sorted(bench, key=lambda j: (j.posicao != out.posicao, -target(j)))
+            self._swap(coach, out, cands[0])
+            return
+        if q >= 4 and trem <= 360 and abs(lead) >= 20:  # garbage time: fundo do banco
+            out = max(coach.titulares, key=target)
+            inn = min(bench, key=target)
+            if target(inn) < target(out):
+                self._swap(coach, out, inn)
+            return
+        if q >= 4 and trem <= 300:  # reta final: melhores em quadra
+            out = min(coach.titulares, key=target)
+            inn = max(bench, key=target)
+            if target(inn) > target(out) + 60:
+                self._swap(coach, out, inn)
+            return
+        out = min(coach.titulares, key=need)
+        best = max(bench, key=need)
+        same_pos = [j for j in bench if j.posicao == out.posicao and need(j) >= need(best) - 60]
+        inn = max(same_pos, key=need) if same_pos else best
+        if need(inn) - need(out) > 100 and target(inn) > 0:
+            self._swap(coach, out, inn)
 
     def _empty_possession(self, play_type: PlayType, time_elapsed: float) -> PossessionResult:
         return PossessionResult(

@@ -45,6 +45,8 @@ class ShotContext:
     defender_height: int  # cm
     defender_wingspan: int  # cm
     home_court: bool
+    shooter_skill: float = 70.0   # nota do arremessador na zona (0-99)
+    defender_skill: float = 65.0  # nota do defensor na zona (0-99)
 
 
 @dataclass
@@ -81,7 +83,7 @@ class ShotPhysics:
     AVG_DISTANCE = {
         ShotType.LAYUP: 2.5,
         ShotType.DUNK: 1.5,
-        ShotType.MID_RANGE: 12.0,
+        ShotType.MID_RANGE: 14.0,
         ShotType.THREE_POINT: 24.5,
         ShotType.FREE_THROW: 15.0,
     }
@@ -94,52 +96,43 @@ class ShotPhysics:
     HOME_COURT_BOOST = 0.012  # +1.2% em casa
     CLUTCH_PENALTY = 0.05  # -5% em situações clutch (últimos 5 min, diff <= 5)
 
+    # Modelo calibrado para médias da NBA (2023-24). Pontos percentuais por ponto de nota.
+    SKILL_REF = 70.0
+    MODEL_BASE = {
+        ShotType.LAYUP: 0.612, ShotType.DUNK: 0.89, ShotType.MID_RANGE: 0.42,
+        ShotType.THREE_POINT: 0.39, ShotType.FREE_THROW: 0.78,
+    }
+    SKILL_COEF = {ShotType.LAYUP: 0.0032, ShotType.DUNK: 0.0010, ShotType.MID_RANGE: 0.0032,
+                  ShotType.THREE_POINT: 0.0036, ShotType.FREE_THROW: 0.0045}
+    DEFENSE_COEF = {ShotType.LAYUP: 0.0030, ShotType.DUNK: 0.0015, ShotType.MID_RANGE: 0.0020,
+                    ShotType.THREE_POINT: 0.0018, ShotType.FREE_THROW: 0.0}
+    CONTEST = {ShotType.LAYUP: 0.10, ShotType.DUNK: 0.06, ShotType.MID_RANGE: 0.06,
+               ShotType.THREE_POINT: 0.07, ShotType.FREE_THROW: 0.0}
+    DIST_SLOPE = {ShotType.LAYUP: 0.020, ShotType.DUNK: 0.0, ShotType.MID_RANGE: 0.007,
+                  ShotType.THREE_POINT: 0.014, ShotType.FREE_THROW: 0.0}
+
     @classmethod
     def calculate_make_probability(cls, context: ShotContext) -> float:
-        """Calcula probabilidade de acerto do arremesso (0.0 a 1.0)."""
-        base_pct = cls.BASE_FG_PCT[context.shot_type]
-
-        # Ajuste por distância (curva exponencial)
-        avg_dist = cls.AVG_DISTANCE[context.shot_type]
-        dist_factor = math.exp(-abs(context.distance_feet - avg_dist) * 0.08)
-
-        # Ajuste por contestação
-        contest_factor = 1.0 - (cls.CONTESTED_PENALTY if context.is_contested else 0.0)
-
-        # Ajuste por fadiga
-        fatigue_factor = 1.0 - (context.shooter_fatigue / 100 * cls.FATIGUE_PENALTY_PER_10 * 10)
-
-        # Ajuste por momentum
-        momentum_factor = 1.0 + (context.shooter_momentum * cls.MOMENTUM_BOOST)
-
-        # Vantagem de altura (se defensor existe)
-        height_factor = 1.0
+        """Probabilidade de acerto: base da zona + habilidade - defesa - contestação - fadiga..."""
+        t = context.shot_type
+        p = cls.MODEL_BASE[t]
+        p += cls.SKILL_COEF[t] * (context.shooter_skill - cls.SKILL_REF)
         if context.defender_id:
-            height_diff_inches = (context.defender_height - 78) * 0.01  # baseline 6'6"
-            height_factor = 1.0 - (height_diff_inches * cls.HEIGHT_ADVANTAGE_PER_INCH)
-            height_factor = max(0.85, min(1.15, height_factor))
-
-        # Home court
-        home_factor = 1.0 + (cls.HOME_COURT_BOOST if context.home_court else 0.0)
-
-        # Clutch time (últimos 5 min do 4º quarto/OT, jogo apertado)
-        is_clutch = (context.quarter >= 4 and context.time_remaining <= 300
-                     and abs(context.score_diff) <= 5)
-        clutch_factor = 1.0 - (cls.CLUTCH_PENALTY if is_clutch else 0.0)
-
-        # Catch & shoot bonus
-        catch_shoot_factor = 1.02 if context.is_catch_and_shoot and not context.is_off_dribble else 1.0
-
-        # Off dribble penalty
-        off_dribble_factor = 0.96 if context.is_off_dribble else 1.0
-
-        # Probabilidade final
-        prob = (base_pct * dist_factor * contest_factor * fatigue_factor
-                * momentum_factor * height_factor * home_factor
-                * clutch_factor * catch_shoot_factor * off_dribble_factor)
-
-        # Clamp entre 5% e 95%
-        return max(0.05, min(0.95, prob))
+            p -= cls.DEFENSE_COEF[t] * (context.defender_skill - 65.0)
+        if context.is_contested:
+            p -= cls.CONTEST[t]
+        p -= cls.DIST_SLOPE[t] * (context.distance_feet - cls.AVG_DISTANCE[t])
+        if context.is_catch_and_shoot and not context.is_off_dribble:
+            p += 0.015
+        elif context.is_off_dribble and t != ShotType.FREE_THROW:
+            p -= 0.015
+        p -= context.shooter_fatigue / 100 * 0.06
+        p += context.shooter_momentum * 0.02
+        if context.home_court:
+            p += 0.008
+        if context.quarter >= 4 and context.time_remaining <= 300 and abs(context.score_diff) <= 5:
+            p -= 0.015
+        return max(0.05, min(0.97, p))
 
     @classmethod
     def simulate_shot(cls, context: ShotContext, shooter_attrs: dict,
@@ -249,9 +242,13 @@ class ShotPhysics:
         """Determina tipo de erro baseado na física."""
         miss_margin = prob - roll  # quão longe errou
 
+        block_p = {ShotType.LAYUP: 0.30, ShotType.DUNK: 0.24, ShotType.MID_RANGE: 0.10,
+                   ShotType.THREE_POINT: 0.025}.get(context.shot_type, 0)
+        block_p *= 1.3 if context.is_contested else 0.5
+        block_p *= 1 + (context.defender_skill - 65) / 60
+        if context.defender_id and random.random() < block_p:
+            return ShotResult.BLOCKED
         if context.shot_type in (ShotType.LAYUP, ShotType.DUNK):
-            if context.defender_id and random.random() < 0.3:
-                return ShotResult.BLOCKED
             return random.choice([ShotResult.MISSED_SHORT, ShotResult.MISSED_LONG])
 
         if miss_margin < -0.15:
