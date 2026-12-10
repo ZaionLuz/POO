@@ -74,4 +74,6 @@ dmypy.json
 
 # Backup
 *.bak
-*.backup
+*.backupbuild/
+dist/
+*.spec
