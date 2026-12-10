@@ -1,0 +1,17 @@
+{
+  "name": "Fantasy Basquete",
+  "short_name": "Fantasy",
+  "description": "Escale seu time de basquete, ganhe pontos e dispute com os amigos.",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#12121F",
+  "theme_color": "#12121F",
+  "lang": "pt-BR",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
