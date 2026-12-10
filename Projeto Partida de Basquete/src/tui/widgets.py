@@ -1,6 +1,6 @@
 """Custom widgets for the TUI."""
 
-from textual.widgets import Static, Label, DataTable, ProgressBar
+from textual.widgets import Static, Label, DataTable, ProgressBar, Button
 from textual.containers import Horizontal, Vertical, Container
 from textual.reactive import reactive
 from textual.app import ComposeResult
