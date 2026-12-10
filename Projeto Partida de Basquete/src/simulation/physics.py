@@ -186,30 +186,28 @@ class ShotPhysics:
 
     @classmethod
     def _get_shot_coordinates(cls, shot_type: ShotType, distance: float) -> Tuple[float, float]:
-        """Gera coordenadas realistas na quadra."""
-        # Quadra NBA: 50 pés largura x 94 pés comprimento
-        # Origem no centro da linha de fundo defensiva
-        if shot_type == ShotType.LAYUP:
-            x = random.uniform(-8, 8)
-            y = random.uniform(0, 4)
-        elif shot_type == ShotType.DUNK:
-            x = random.uniform(-4, 4)
-            y = random.uniform(0, 2)
-        elif shot_type == ShotType.MID_RANGE:
-            angle = random.uniform(0, 2 * math.pi)
-            x = distance * math.sin(angle) * 0.7
-            y = distance * math.cos(angle) * 0.7 + 5
-        elif shot_type == ShotType.THREE_POINT:
-            angle = random.uniform(0, 2 * math.pi)
-            # Corner 3s são mais comuns
-            if random.random() < 0.3:
-                angle = random.choice([-math.pi/2, math.pi/2])  # corners
-            x = distance * math.sin(angle)
-            y = distance * math.cos(angle) + 2
-        else:  # FREE_THROW
-            x = random.uniform(-2, 2)
-            y = 15.0
+        """Gera coordenadas realistas na meia-quadra de ataque (em pés).
 
+        x: -25 a 25 (lateral, 0 = centro); y: 0 a 47 a partir da linha de fundo.
+        O aro fica em (0, 5.25); a linha de 3 é 22 pés nos cantos e 23.75 no arco.
+        """
+        rim_y = 5.25
+        if shot_type == ShotType.FREE_THROW:
+            return (round(random.uniform(-0.5, 0.5), 1), 19.0)
+        if shot_type == ShotType.THREE_POINT and random.random() < 0.3:
+            x = random.choice([-1, 1]) * random.uniform(22.1, 23.5)
+            return (round(x, 1), round(random.uniform(1.0, 13.5), 1))
+        if shot_type == ShotType.LAYUP:
+            dist, max_angle = random.uniform(1, 4), 80
+        elif shot_type == ShotType.DUNK:
+            dist, max_angle = random.uniform(0.5, 2), 60
+        elif shot_type == ShotType.MID_RANGE:
+            dist, max_angle = max(5.0, min(21.0, distance or 14)), 80
+        else:
+            dist, max_angle = max(23.9, min(28.0, distance or 24)), 68
+        angle = math.radians(random.uniform(-max_angle, max_angle))
+        x = dist * math.sin(angle)
+        y = max(0.5, rim_y + dist * math.cos(angle))
         return (round(x, 1), round(y, 1))
 
     @classmethod
