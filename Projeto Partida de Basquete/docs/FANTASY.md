@@ -68,6 +68,11 @@ docker run -p 8000:8000 -v fantasy-data:/data \
 | `FANTASY_ROUND_MINUTES` | intervalo entre rodadas (`0` = só manual) |
 | `FANTASY_ADMIN_KEY` | habilita o endpoint de fechar rodada |
 | `PORT` | porta (Render/Railway/Fly definem sozinhos) |
+| `APP_URL` | endereço público do app, usado no link de redefinir senha (ex.: `https://fantasy.exemplo.com/app`) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | envio de e-mail (recuperar senha). Sem `SMTP_HOST` o e-mail só vai para o log |
+| `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | notificações push. Gere a chave com `python -m src.fantasy vapid`; subject é `mailto:seu@email` |
+| `FANTASY_AUTH_PER_MINUTE` | limite de tentativas de login/cadastro por IP por minuto (padrão 10) |
+| `CORS_ORIGINS` | origens liberadas, separadas por vírgula (padrão `*`) |
 
 Serviços que aceitam o Dockerfile direto: Render, Railway, Fly.io e Google Cloud Run.
 
@@ -78,16 +83,11 @@ Serviços que aceitam o Dockerfile direto: Render, Railway, Fly.io e Google Clou
 
 O app em `src/web/mobile` é um **PWA**: no celular, abra o endereço `/app`. No Android use "Instalar app" e no iPhone "Compartilhar → Adicionar à Tela de Início". Ele abre em tela cheia, tem ícone próprio e abre offline com os últimos dados.
 
-Para publicar na **Play Store / App Store**, empacote o mesmo app com o [Capacitor](https://capacitorjs.com):
+Para publicar na **Play Store / App Store**, use o projeto Capacitor em `mobile-app/` (veja `mobile-app/README.md`):
 
 ```bash
-npm create @capacitor/app fantasy-basquete -- --app-id com.seudominio.fantasy --app-name "Fantasy Basquete"
-cd fantasy-basquete
-# copie src/web/mobile/* para a pasta www/ e, em app.js, troque fetch("/api/fantasy"...) por
-# fetch("https://SEU-SERVIDOR/api/fantasy"...)
-npm install @capacitor/android @capacitor/ios
-npx cap add android && npx cap add ios
-npx cap open android   # gera o .aab no Android Studio
+cd mobile-app && npm install && npx cap add android
+FANTASY_API=https://SEU-SERVIDOR npm run android   # abre o Android Studio para gerar o .aab
 ```
 
 Para a Play Store, uma alternativa sem código nativo é um **TWA** (Trusted Web Activity) com o [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap), apontando para o PWA já publicado.
@@ -99,6 +99,11 @@ Todas as rotas ficam em `/api/fantasy`. A documentação interativa está em `/d
 | Método | Rota | |
 |---|---|---|
 | POST | `/register`, `/login`, `/logout` | conta (token Bearer) |
+| PATCH | `/me` | e-mail e nome do time |
+| POST | `/me/password` | trocar senha |
+| POST | `/password/forgot`, `/password/reset` | recuperar senha por e-mail |
+| GET | `/push/key` | chave pública VAPID |
+| POST/DELETE | `/push/subscribe` | ativar/desativar notificações |
 | GET | `/me` | patrimônio, pontos, posição, rodada aberta e jogos |
 | GET | `/market?position=&sort=&search=` | mercado |
 | GET | `/players/{id}/history` | pontuação e scout por rodada |
@@ -113,12 +118,11 @@ Todas as rotas ficam em `/api/fantasy`. A documentação interativa está em `/d
 - No banco fica só o hash do token de sessão.
 - Textos dos usuários são escapados no app.
 
-**Ainda falta para produção:**
-- limite de tentativas de login;
-- recuperação de senha por e-mail;
-- notificação push quando a rodada fecha.
+- Após 5 senhas erradas a conta fica bloqueada por 15 minutos; login, cadastro e recuperação têm limite por IP.
+- Link de redefinir senha vale 1 hora e uma vez só; trocar a senha encerra as outras sessões.
+- Quando a rodada fecha, quem ativou notificações recebe um push (Web Push com VAPID).
 
 ## Antes de publicar
 
-- **Nomes da NBA:** os times usam nomes e cores reais da NBA, que são marcas registradas. Troque por times fictícios em `src/storage/seed.py` (`NBA_TEAMS`). Os jogadores já são fictícios.
+- **Times e jogadores** são fictícios (`src/storage/seed.py`), sem marcas da NBA.
 - **Dinheiro real:** apostas e prêmios em dinheiro têm regras legais próprias. O jogo atual usa só moeda virtual.
