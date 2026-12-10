@@ -1,7 +1,7 @@
 from src.tecnico import Tecnico
-from src.armador import Armador
-from src.ala import Ala
-from src.pivo import Pivo
+from src.jogador import Armador
+from src.jogador import Ala
+from src.jogador import Pivo
 from src.partida import Partida
 
 

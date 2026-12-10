@@ -1,4 +1,4 @@
-from src.pivo import Pivo
+from src.jogador import Pivo
 
 
 def test_criacao():
@@ -63,7 +63,7 @@ def test_estatisticas():
     texto = j.estatisticas()
 
     assert "Pivô: Jokic" in texto
-    assert "Número: 15" in texto
-    assert "Pontos: 20" in texto
-    assert "Rebotes: 8" in texto
-    assert "Tocos: 2" in texto
+    assert "#15" in texto
+    assert "PTS: 20" in texto
+    assert "REB: 8" in texto
+    assert "BLK: 2" in texto

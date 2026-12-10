@@ -37,6 +37,7 @@ dependencies = [
     "numpy>=1.26",
     "plotly>=5.18",
     "jinja2>=3.1",
+    "PySide6>=6.6",
 ]
 
 [project.optional-dependencies]
@@ -44,24 +45,36 @@ dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
     "pytest-asyncio>=0.23",
+    "pytest-qt>=4.4",
+    "build>=1.0",
     "ruff>=0.3",
     "black>=24.1",
     "mypy>=1.8",
     "pre-commit>=3.6",
 ]
-# Note: pygame does not yet have wheels for Python 3.15+
-# For desktop app, use Python 3.13 or install from source with build tools
-desktop = [
+# App desktop principal usa PySide6 (dependência obrigatória).
+# O antigo protótipo em PyGame (src/desktop) continua disponível neste extra.
+legacy-pygame = [
     "pygame>=2.5; python_version < '3.15'",
+]
+package = [
+    "pyinstaller>=6.3",
 ]
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
+[project.scripts]
+basketball-desktop = "src.ui_desktop.app:main"
+basketball-tui = "src.tui.app:run_tui"
+
 [tool.setuptools.packages.find]
-where = ["src"]
-include = ["*"]
+where = ["."]
+include = ["src*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.html", "*.css", "*.js", "*.woff2", "*.woff", "*.ttf", "*.svg", "*.png", "*.ico", "*.wav", "*.qss", "*.md", "*.txt", "webfonts/*", "css/*"]
 
 [tool.ruff]
 line-length = 100
@@ -113,7 +126,8 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
-addopts = "-v --strict-markers --strict-config"
+addopts = "--strict-markers --strict-config"
+qt_api = "pyside6"
 markers = [
     "slow: marks tests as slow",
     "integration: marks tests as integration tests",

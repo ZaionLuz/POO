@@ -1,1 +1,2 @@
-pytest
+# Use: pip install -e .[dev]  (dependências reais em pyproject.toml)
+-e .[dev]

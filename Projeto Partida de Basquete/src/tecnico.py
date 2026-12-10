@@ -167,6 +167,7 @@ class Tecnico:
         if len(self._titulares) >= 5:
             raise ValueError("Já existem 5 titulares")
         self._titulares.append(jogador)
+        jogador.status = StatusJogador.QUADRA
         if jogador in self._reservas:
             self._reservas.remove(jogador)
 

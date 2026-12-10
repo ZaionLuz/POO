@@ -1,4 +1,4 @@
-from src.armador import Armador
+from src.jogador import Armador
 
 
 def test_criacao():
@@ -62,6 +62,6 @@ def test_estatisticas():
     texto = j.estatisticas()
 
     assert "Armador: Curry" in texto
-    assert "Número: 30" in texto
-    assert "Pontos: 15" in texto
-    assert "Assistências: 7" in texto
+    assert "#30" in texto
+    assert "PTS: 15" in texto
+    assert "AST: 7" in texto

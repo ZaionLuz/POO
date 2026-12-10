@@ -1,7 +1,11 @@
 """Jinja2 Templates configuration."""
 
 from fastapi.templating import Jinja2Templates
+from pathlib import Path
+
 from jinja2 import Environment, FileSystemLoader
+
+TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
 # Simple cache that converts unhashable keys to strings
 class StringKeyCache(dict):
@@ -31,7 +35,7 @@ class StringKeyCache(dict):
 
 # Create Jinja2 environment with custom cache
 env = Environment(
-    loader=FileSystemLoader("src/web/templates"),
+    loader=FileSystemLoader(str(TEMPLATES_DIR)),
     auto_reload=True,
     cache_size=0,  # Disable built-in cache
 )
@@ -39,5 +43,5 @@ env = Environment(
 # Replace the cache with our custom dict
 env.cache = StringKeyCache()
 
-templates = Jinja2Templates(directory="src/web/templates")
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env = env

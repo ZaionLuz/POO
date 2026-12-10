@@ -1,9 +1,9 @@
 import pytest
 
 from src.tecnico import Tecnico
-from src.armador import Armador
-from src.ala import Ala
-from src.pivo import Pivo
+from src.jogador import Armador
+from src.jogador import Ala
+from src.jogador import Pivo
 
 
 def montar_time():
@@ -33,10 +33,10 @@ def test_adicionar_jogador():
     assert len(t.listar_jogadores()) == 1
 
 
-def test_limite_5_jogadores():
+def test_limite_elenco():
     t = Tecnico("Kerr")
 
-    for i in range(5):
+    for i in range(Tecnico.MAX_JOGADORES):
         t.adicionar_jogador(Armador(f"J{i}", i))
 
     with pytest.raises(ValueError):
@@ -100,4 +100,4 @@ def test_time_invalido_sem_pivo():
 def test_str_tecnico():
     t = Tecnico("Kerr")
 
-    assert str(t) == "Técnico: Kerr | Jogadores: 0"
+    assert str(t) == "Técnico: Kerr | 0-0 | Elenco: 0"

@@ -1,4 +1,4 @@
-from src.ala import Ala
+from src.jogador import Ala
 
 
 def test_criacao():
@@ -62,6 +62,6 @@ def test_estatisticas():
     texto = j.estatisticas()
 
     assert "Ala: LeBron" in texto
-    assert "Número: 23" in texto
-    assert "Pontos: 10" in texto
-    assert "Rebotes: 4" in texto
+    assert "#23" in texto
+    assert "PTS: 10" in texto
+    assert "REB: 4" in texto

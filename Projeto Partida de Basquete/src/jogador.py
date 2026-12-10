@@ -263,8 +263,14 @@ class Jogador(ABC):
             self._stats_jogo.lances_livres_convertidos += 1
             self._stats_jogo.pontos += 1
 
-    def registrar_assistencia(self) -> None:
-        self._stats_jogo.assistencias += 1
+    def registrar_assistencia(self, qtd: int = 1) -> None:
+        if qtd > 0:
+            self._stats_jogo.assistencias += qtd
+
+    def registrar_rebote(self, qtd: int = 1) -> None:
+        """Registra rebotes genéricos (contados como defensivos)."""
+        if qtd > 0:
+            self._stats_jogo.rebotes_defensivos += qtd
 
     def registrar_rebote_ofensivo(self) -> None:
         self._stats_jogo.rebotes_ofensivos += 1
@@ -275,8 +281,9 @@ class Jogador(ABC):
     def registrar_roubo(self) -> None:
         self._stats_jogo.roubos += 1
 
-    def registrar_toco(self) -> None:
-        self._stats_jogo.tocos += 1
+    def registrar_toco(self, qtd: int = 1) -> None:
+        if qtd > 0:
+            self._stats_jogo.tocos += qtd
 
     def registrar_turnover(self) -> None:
         self._stats_jogo.turnovers += 1
@@ -299,6 +306,26 @@ class Jogador(ABC):
             penalty = int((self._fadiga - 50) * 0.5)
             return max(0, base - penalty)
         return base
+
+    # ==================== COMPATIBILIDADE (API simples) ====================
+
+    def get_nome(self) -> str:
+        return self._nome
+
+    def get_numero(self) -> int:
+        return self._numero
+
+    def get_pontos(self) -> int:
+        return self._stats_jogo.pontos
+
+    def get_rebotes(self) -> int:
+        return self._stats_jogo.rebotes
+
+    def get_assistencias(self) -> int:
+        return self._stats_jogo.assistencias
+
+    def get_tocos(self) -> int:
+        return self._stats_jogo.tocos
 
     # ==================== CARREIRA ====================
 
