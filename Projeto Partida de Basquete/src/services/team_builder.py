@@ -91,8 +91,12 @@ def build_team(session: Session, team: Team | int) -> BuiltTeam:
                 setter(enum(value))
             except (ValueError, TypeError):
                 pass
-        if coach_db.pace is not None:
-            tecnico.tatica.ritmo = coach_db.pace
+        for attr, col in (("ritmo", "pace"), ("arremessos_3", "three_point_rate"),
+                          ("ataque_interior", "inside_rate"), ("pressao_defensiva", "defensive_pressure"),
+                          ("rebote_ofensivo", "offensive_rebound_rate")):
+            value = getattr(coach_db, col, None)
+            if value is not None and hasattr(tecnico.tatica, attr):
+                setattr(tecnico.tatica, attr, value)
 
     built = BuiltTeam(team.id, f"{team.city} {team.name}", team.abbreviation,
                       team.primary_color or "#E67E22", team.secondary_color or "#FFFFFF", tecnico)
@@ -118,3 +122,8 @@ def build_team(session: Session, team: Team | int) -> BuiltTeam:
         built.player_ids[name] = p.id
         built.positions[name] = _position(p)
     return built
+
+
+def build_coach(session: Session, team: Team | int) -> Tecnico:
+    """Atalho para Web/TUI: só o Tecnico pronto para simular."""
+    return build_team(session, team).coach

@@ -38,3 +38,11 @@ def test_api_teams(client):
     r = client.get("/api/teams/")
     assert r.status_code == 200
     assert len(r.json()) >= 10
+
+
+def test_create_game_saves_quarters_and_logs(client):
+    r = client.post("/api/games/", json={"home_team_id": 1, "away_team_id": 2})
+    assert r.status_code in (200, 201), r.text
+    data = r.json()
+    assert data["home_score"] > 0 and data["away_score"] > 0
+    assert data["home_q1"] + data["home_q2"] + data["home_q3"] + data["home_q4"] + (data["home_ot"] or 0) == data["home_score"]

@@ -1,5 +1,7 @@
 """Main TUI Application."""
 
+import os
+
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical
@@ -23,7 +25,7 @@ from src.simulation.engine import SimulationEngine, GameConfig
 from src.simulation.play_by_play import PlayByPlayEngine
 from src.tecnico import Tecnico
 from src.jogador import Armador, Ala, Pivo
-from src.storage.database import get_db_manager
+from src.storage.database import DatabaseManager
 from src.storage.repository import RepositoryFactory
 
 
@@ -270,8 +272,9 @@ class BasketballTUI(App):
         Binding("f6", "simulate_game", "Simular Jogo", show=False),
     ]
 
-    def __init__(self, **kwargs):
+    def __init__(self, db_path: str | None = None, **kwargs):
         super().__init__(**kwargs)
+        self.db_path = db_path or os.environ.get("BASKETBALL_TUI_DB", "basketball.db")
         self.engine: SimulationEngine = None
         self.current_game: PlayByPlayEngine = None
         self.db_manager = None
@@ -305,8 +308,12 @@ class BasketballTUI(App):
         self.theme = "basketball"
 
         # Inicializar banco
-        self.db_manager = get_db_manager("basketball.db")
-        self.repos = RepositoryFactory(self.db_manager.get_session_sync())
+        from src.storage.seed import seed_database
+
+        self.db_manager = DatabaseManager(self.db_path)
+        session = self.db_manager.get_session_sync()
+        seed_database(session)  # só popula se o banco estiver vazio
+        self.repos = RepositoryFactory(session)
 
         # Ir para menu principal
         self.push_screen(MainMenuScreen())
@@ -386,67 +393,46 @@ class BasketballTUI(App):
 
     # ==================== GAME SIMULATION ====================
 
-    def start_new_game(self, home: Tecnico, away: Tecnico, home_court: bool = True) -> None:
-        """Inicia novo jogo."""
-        self.home_coach = home
-        self.away_coach = away
+    def start_new_game(self, home_team_id: int, away_team_id: int, home_court: bool = True) -> None:
+        """Inicia novo jogo usando a mesma camada de serviços do desktop."""
+        from src.services.game_service import GameService, GameSettings
 
-        # Reset coaches
-        home.zerar_stats_jogo()
-        away.zerar_stats_jogo()
+        self.game_service = GameService(self.repos.session)
+        self.live_game = self.game_service.new_game(
+            home_team_id, away_team_id, GameSettings(home_court_advantage=home_court))
+        self.current_game = self.live_game.engine
+        self.current_game.callbacks = self.engine.callbacks
+        self.home_coach = self.live_game.home.coach
+        self.away_coach = self.live_game.away.coach
+        self.live_game.start()
 
-        # Iniciar simulação
-        self.current_game = PlayByPlayEngine(
-            home, away, home_court,
-            callbacks=self.engine.callbacks
-        )
-
-        # Atualizar UI
         self._update_game_ui()
-        self.notify(f"Jogo iniciado: {home.nome} vs {away.nome}", severity="information")
+        self.notify(f"Jogo iniciado: {self.home_coach.nome} vs {self.away_coach.nome}", severity="information")
 
     def _simulate_single_play(self) -> None:
         """Simula uma única posse."""
-        if not self.current_game or self.current_game.state.time_remaining <= 0:
+        if not self.current_game or self.current_game.is_finished:
             return
-
-        # Escolher jogada
-        from src.simulation.play_by_play import PlayType
-        play_type = self.current_game._choose_play_type()
-        result = self.current_game._simulate_possession(play_type)
-
-        # Atualizar UI
+        play = self.live_game.step()
         self._update_game_ui()
-        self._add_play_to_log(result)
-
-        # Verificar fim de quarto/jogo
-        if self.current_game.state.time_remaining <= 0:
-            self._handle_quarter_end()
+        if play:
+            self._add_play_to_log(play)
 
     def _simulate_quarter(self) -> None:
         """Simula quarto completo."""
         if not self.current_game:
             return
 
-        quarter = self.current_game.state.quarter
-        while (self.current_game.state.time_remaining > 0 and
-               self.current_game.state.quarter == quarter and
-               self.auto_simulate):
+        if self.auto_simulate and not self.current_game.is_finished:
             self._simulate_single_play()
-            # Pequeno delay para UI não travar
-            self.call_later(0.01, self._simulate_quarter)
-            return
-
-        if self.current_game.state.time_remaining <= 0:
-            self._handle_quarter_end()
+            self.set_timer(0.05, self._simulate_quarter)
 
     def _simulate_full_game(self) -> None:
         """Simula jogo completo em background."""
         if not self.current_game:
             return
 
-        # Simular tudo de uma vez
-        result = self.current_game.simulate_game()
+        result = self.live_game.simulate_rest()
 
         # Atualizar UI final
         self._update_game_ui()
@@ -454,31 +440,6 @@ class BasketballTUI(App):
 
         self.auto_simulate = False
         self.is_simulating = False
-
-    def _handle_quarter_end(self) -> None:
-        """Processa fim de quarto."""
-        quarter = self.current_game.state.quarter
-
-        if quarter < 4:
-            # Próximo quarto
-            self.notify(f"Fim do Q{quarter}! Iniciando Q{quarter+1}...", severity="information")
-            # A simulação continua automaticamente
-        elif self.current_game.state.home_score == self.current_game.state.away_score:
-            # Prorrogação
-            self.notify("Empate! Prorrogação!", severity="warning")
-        else:
-            # Fim de jogo
-            result = {
-                "home_score": self.current_game.state.home_score,
-                "away_score": self.current_game.state.away_score,
-                "winner": self.home_coach.nome if self.current_game.state.home_score > self.current_game.state.away_score else self.away_coach.nome,
-                "stats": self.current_game._get_final_stats(),
-                "play_by_play": self.current_game._get_play_by_play_summary(),
-                "momentum_summary": self.current_game.momentum.get_momentum_summary(),
-            }
-            self._show_game_result(result)
-            self.auto_simulate = False
-            self.is_simulating = False
 
     def _show_game_result(self, result: dict) -> None:
         """Mostra resultado final."""
@@ -517,27 +478,23 @@ class BasketballTUI(App):
         except NoMatches:
             pass
 
-    def _add_play_to_log(self, result) -> None:
+    def _add_play_to_log(self, play: dict) -> None:
         """Adiciona jogada ao log visual."""
         try:
             pbp_log = self.query_one("#play-by-play-log", Static)
-            play_text = result.description
-
-            # Colorir baseado no resultado
-            if result.points_scored > 0:
-                style = "play-made"
-            elif result.turnover_type:
-                style = "play-turnover"
-            elif result.shot_outcome and not result.shot_outcome.made:
-                style = "play-missed"
+            if play.get("points"):
+                color = "green"
+            elif play.get("turnover"):
+                color = "red"
+            elif play.get("injury"):
+                color = "magenta"
+            elif play.get("shot_type") and not play.get("made"):
+                color = "yellow"
             else:
-                style = "play-defensive"
-
-            current = pbp_log.renderable.plain if pbp_log.renderable else ""
-            new_text = f"[{style}]{play_text}[/]\n{current}"
-            # Manter apenas últimas 50 linhas
-            lines = new_text.split('\n')[:50]
-            pbp_log.update('\n'.join(lines))
+                color = "cyan"
+            line = f"[{color}]Q{play['quarter']} {play['clock']}  {play['description']}[/]"
+            self._pbp_lines = ([line] + getattr(self, "_pbp_lines", []))[:50]
+            pbp_log.update("\n".join(self._pbp_lines))
         except NoMatches:
             pass
 
@@ -551,39 +508,16 @@ class BasketballTUI(App):
             pass
 
     def _save_game(self) -> None:
-        """Salva jogo no banco."""
-        if not self.current_game or not self.repos:
+        """Salva o jogo terminado no banco (mesmo formato do desktop e da web)."""
+        if not self.current_game or not getattr(self, "live_game", None):
             return
-
-        # Criar registro de jogo
-        from src.storage.models import Game, GameModeEnum
-        from datetime import datetime
-
-        game = Game(
-            game_id=f"GAME_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-            home_team_id=1,  # TODO: mapear coach para team
-            away_team_id=2,
-            home_score=self.current_game.state.home_score,
-            away_score=self.current_game.state.away_score,
-            mode=GameModeEnum.EXHIBITION,
-            quarter_length=12,
-            play_by_play=self.current_game._get_play_by_play_summary(),
-            momentum_data=self.current_game.momentum.get_momentum_summary(),
-            box_score=self.current_game._get_final_stats(),
-            played_at=datetime.now(),
-        )
-        self.repos.games.create(
-            game_id=game.game_id,
-            home_team_id=game.home_team_id,
-            away_team_id=game.away_team_id,
-            home_score=game.home_score,
-            away_score=game.away_score,
-            mode=game.mode,
-            quarter_length=game.quarter_length,
-            play_by_play=game.play_by_play,
-            momentum_data=game.momentum_data,
-            box_score=game.box_score,
-        )
+        if not self.live_game.finished:
+            self.notify("Termine o jogo antes de salvar.", severity="warning")
+            return
+        if getattr(self, "_saved_game", None) is self.live_game:
+            return
+        self.game_service.save(self.live_game)
+        self._saved_game = self.live_game
 
     # ==================== ENGINE CALLBACKS ====================
 
@@ -591,22 +525,29 @@ class BasketballTUI(App):
         """Callback para eventos do jogo."""
         pass
 
+    def _ui(self, fn) -> None:
+        """Executa na thread da UI (o motor pode rodar na thread principal ou num worker)."""
+        try:
+            self.call_from_thread(fn)
+        except RuntimeError:
+            fn()
+
     def _on_game_start(self, data: dict) -> None:
-        self.call_from_thread(self._update_game_ui)
+        self._ui(self._update_game_ui)
 
     def _on_game_end(self, result: dict) -> None:
-        self.call_from_thread(lambda: self._show_game_result(result))
+        self._ui(lambda: self._show_game_result(result))
 
     def _on_quarter_start(self, data: dict) -> None:
         q = data.get("quarter", 1)
-        self.call_from_thread(lambda: self.notify(f"🏀 Iniciando Q{q}!", severity="information"))
+        self._ui(lambda: self.notify(f"🏀 Iniciando Q{q}!", severity="information"))
 
     def _on_quarter_end(self, data: dict) -> None:
-        self.call_from_thread(self._update_game_ui)
+        self._ui(self._update_game_ui)
 
     def _on_tipoff(self, data: dict) -> None:
         winner = data.get("winner")
-        self.call_from_thread(lambda: self.notify(f"🏀 Salto inicial: {winner} ganhou a posse!", severity="information"))
+        self._ui(lambda: self.notify(f"🏀 Salto inicial: {winner} ganhou a posse!", severity="information"))
 
 
 def run_tui():

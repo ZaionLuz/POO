@@ -1,4 +1,5 @@
 """League API Routes."""
+from src.services.team_builder import build_coach
 
 from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
 from sqlalchemy.orm import Session
@@ -507,38 +508,8 @@ def _simulate_series(engine, home_coach, away_coach, repos, season_id, round_nam
 
 
 def _create_coach_from_team(team, repos):
-    from src.tecnico import Tecnico
-    coach_db = repos.coaches.get_by_team(team.id)
-    coach = Tecnico(coach_db.name if coach_db else f"{team.name} Coach")
-
-    players = repos.players.get_by_team(team.id)
-    for p in players:
-        from src.jogador import Armador, Ala, Pivo
-        from src.atributos import Atributo
-
-        if p.position.value == "PG":
-            jogador = Armador(p.full_name, p.jersey_number)
-        elif p.position.value in ("SG", "SF"):
-            jogador = Ala(p.full_name, p.jersey_number)
-        else:
-            jogador = Pivo(p.full_name, p.jersey_number)
-
-        attr_map = {
-            'shooting_2': Atributo.ARREMESSO_2, 'shooting_3': Atributo.ARREMESSO_3,
-            'layup': Atributo.LAYUP, 'passing': Atributo.PASSE, 'ball_handling': Atributo.MANEJO,
-            'perimeter_defense': Atributo.PERIMETRO, 'interior_defense': Atributo.INTERIOR,
-            'steal': Atributo.ROUBO, 'block': Atributo.TOCO, 'speed': Atributo.VELOCIDADE,
-            'strength': Atributo.FORCA, 'stamina': Atributo.RESISTENCIA, 'vertical': Atributo.SALTO,
-            'basketball_iq': Atributo.IQ, 'leadership': Atributo.LIDERANCA, 'composure': Atributo.COMPOSTURA,
-        }
-
-        for db_attr, skill_attr in attr_map.items():
-            value = getattr(p, db_attr, 50)
-            jogador._habilidades.set(skill_attr, value)
-
-        coach.adicionar_jogador(jogador)
-
-    return coach
+    """Monta o Tecnico pela camada de serviços (mesma conversão do desktop)."""
+    return build_coach(repos.session, team)
 
 
 def _get_mvp_id(result, repos):

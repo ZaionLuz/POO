@@ -1,4 +1,5 @@
 """TUI Screens."""
+from src.services.team_builder import build_coach
 
 from textual.screen import Screen
 from textual.app import ComposeResult
@@ -178,12 +179,8 @@ class QuickGameSetupScreen(Screen):
                 self.notify("Erro ao carregar times!", severity="error")
                 return
 
-            # Criar coaches com jogadores
-            home_coach = self._create_coach_from_team(home_team, repos)
-            away_coach = self._create_coach_from_team(away_team, repos)
-
-            # Iniciar jogo
-            self.app.start_new_game(home_coach, away_coach, home_court)
+            # Iniciar jogo (times montados pela camada de serviços)
+            self.app.start_new_game(home_team.id, away_team.id, home_court)
 
             # Ir para tela de jogo
             self.app.push_screen(GameScreen())
@@ -193,55 +190,9 @@ class QuickGameSetupScreen(Screen):
             self.notify(f"Erro: {e}", severity="error")
 
     def _create_coach_from_team(self, team, repos) -> Tecnico:
-        """Cria objeto Tecnico a partir do time do banco."""
-        coach_db = repos.coaches.get_by_team(team.id)
-        coach = Tecnico(coach_db.name if coach_db else f"{team.name} Coach")
+        """Monta o Tecnico pela camada de serviços (mesma conversão do desktop)."""
+        return build_coach(repos.session, team)
 
-        players = repos.players.get_by_team(team.id)
-        for p in players:
-            if p.position.value == "PG":
-                jogador = Armador(p.full_name, p.jersey_number)
-            elif p.position.value in ("SG", "SF"):
-                jogador = Ala(p.full_name, p.jersey_number)
-            else:
-                jogador = Pivo(p.full_name, p.jersey_number)
-
-            # Definir atributos do banco
-            self._apply_player_attributes(jogador, p)
-            coach.adicionar_jogador(jogador)
-
-        return coach
-
-    def _apply_player_attributes(self, jogador, p_db) -> None:
-        """Aplica atributos do banco ao jogador."""
-        # Mapear atributos do banco para habilidades
-        attr_map = {
-            'shooting_2': 'arremesso_2',
-            'shooting_3': 'arremesso_3',
-            'layup': 'layup',
-            'passing': 'passe',
-            'ball_handling': 'manejo',
-            'perimeter_defense': 'perimetro',
-            'interior_defense': 'interior',
-            'steal': 'roubo',
-            'block': 'toco',
-            'speed': 'velocidade',
-            'strength': 'forca',
-            'stamina': 'resistencia',
-            'vertical': 'salto',
-            'basketball_iq': 'iq',
-            'leadership': 'lideranca',
-            'composure': 'compostura',
-        }
-
-        from src.atributos import Atributo
-        for db_attr, skill_attr in attr_map.items():
-            value = getattr(p_db, db_attr, 50)
-            try:
-                attr_enum = Atributo(skill_attr)
-                jogador._habilidades.set(attr_enum, value)
-            except ValueError:
-                pass
 
 
 class GameScreen(Screen):

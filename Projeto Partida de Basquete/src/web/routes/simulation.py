@@ -1,4 +1,5 @@
 """Simulation API Routes."""
+from src.services.team_builder import build_coach
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
@@ -231,51 +232,8 @@ async def _simulate_full_game_ws(game_id: int, websocket: WebSocket):
 
 
 def _create_coach_from_team(team, repos) -> Tecnico:
-    """Cria objeto Tecnico a partir do time do banco."""
-    coach_db = repos.coaches.get_by_team(team.id)
-    coach = Tecnico(coach_db.name if coach_db else f"{team.name} Coach")
-
-    if coach_db:
-        from src.tecnico import EsquemaOfensivo, EsquemaDefensivo
-        try:
-            coach.definir_esquema_ofensivo(EsquemaOfensivo(coach_db.offensive_scheme))
-        except:
-            pass
-        try:
-            coach.definir_esquema_defensivo(EsquemaDefensivo(coach_db.defensive_scheme))
-        except:
-            pass
-        coach.tatica.ritmo = coach_db.pace
-        coach.tatica.arremessos_3 = coach_db.three_point_rate
-        coach.tatica.ataque_interior = coach_db.inside_rate
-        coach.tatica.pressao_defensiva = coach_db.defensive_pressure
-        coach.tatica.rebote_ofensivo = coach_db.offensive_rebound_rate
-
-    players = repos.players.get_by_team(team.id)
-    for p in players:
-        if p.position.value == "PG":
-            jogador = Armador(p.full_name, p.jersey_number)
-        elif p.position.value in ("SG", "SF"):
-            jogador = Ala(p.full_name, p.jersey_number)
-        else:
-            jogador = Pivo(p.full_name, p.jersey_number)
-
-        attr_map = {
-            'shooting_2': Atributo.ARREMESSO_2, 'shooting_3': Atributo.ARREMESSO_3,
-            'layup': Atributo.LAYUP, 'passing': Atributo.PASSE, 'ball_handling': Atributo.MANEJO,
-            'perimeter_defense': Atributo.PERIMETRO, 'interior_defense': Atributo.INTERIOR,
-            'steal': Atributo.ROUBO, 'block': Atributo.TOCO, 'speed': Atributo.VELOCIDADE,
-            'strength': Atributo.FORCA, 'stamina': Atributo.RESISTENCIA, 'vertical': Atributo.SALTO,
-            'basketball_iq': Atributo.IQ, 'leadership': Atributo.LIDERANCA, 'composure': Atributo.COMPOSTURA,
-        }
-
-        for db_attr, skill_attr in attr_map.items():
-            value = getattr(p, db_attr, 50)
-            jogador._habilidades.set(skill_attr, value)
-
-        coach.adicionar_jogador(jogador)
-
-    return coach
+    """Monta o Tecnico pela camada de serviços (mesma conversão do desktop)."""
+    return build_coach(repos.session, team)
 
 
 def _build_simulation_result(result, home_team, away_team, config, repos) -> SimulationResult:
