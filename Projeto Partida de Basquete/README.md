@@ -35,7 +35,8 @@ A web funciona offline: Tailwind, Font Awesome, Chart.js, Alpine e fontes ficam 
   simular quarto/jogo, tempos e substituições.
 - **Box score**: estatísticas, shot chart/mapa de calor, gráficos de placar e momentum.
 - **Liga**: calendário, classificação por conferência, chave de playoffs, simular dia/semana/temporada.
-- **Histórico/replays** das partidas salvas e **configurações** (duração do quarto, fadiga,
+- **Lesões**: acontecem durante o jogo (mais prováveis com fadiga alta) e, na temporada, tiram o jogador de 1 a 15 jogos.
+- **Histórico/replays** das partidas salvas e **configurações** (duração do quarto, fadiga, lesões,
   momentum, vantagem de casa, velocidade, tema claro/escuro, tela cheia, volume).
 
 A simulação roda em `QThread`; preferências ficam em `QSettings`; os dados e o log (`desktop.log`)
