@@ -20,7 +20,7 @@ class BracketWidget(QWidget):
         self.champion: Optional[int] = None
         self.setMinimumSize(900, 440)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        ThemeManager.instance().changed.connect(lambda _: self.update())
+        ThemeManager.instance().repaint.connect(self.update)
 
     def set_data(self, series: Dict[str, dict], teams: Dict[int, object], champion: Optional[int]) -> None:
         self.series, self.teams, self.champion = series, teams, champion

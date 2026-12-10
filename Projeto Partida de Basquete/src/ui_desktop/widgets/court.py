@@ -96,7 +96,7 @@ class CourtWidget(QWidget):
         self._anim.setEasingCurve(QEasingCurve.Linear)
         self._anim.valueChanged.connect(self._tick)
         self._anim.finished.connect(self._on_finished)
-        ThemeManager.instance().changed.connect(lambda _: self.update())
+        ThemeManager.instance().repaint.connect(self.update)
 
     # ------------------------------------------------------------------ API
     def set_teams(self, home_abbr, home_color, home_sec, away_abbr, away_color, away_sec) -> None:

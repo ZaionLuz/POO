@@ -53,7 +53,7 @@ class Scoreboard(QWidget):
         self.shot_clock = 24
         self.home_possession = True
         self.status = ""
-        ThemeManager.instance().changed.connect(lambda _: self.update())
+        ThemeManager.instance().repaint.connect(self.update)
 
     def sizeHint(self):  # noqa: N802
         from PySide6.QtCore import QSize
@@ -181,7 +181,7 @@ class MomentumBar(QWidget):
         self.value = AnimatedValue(self, 600)
         self.home_color, self.away_color = "#E67E22", "#3498DB"
         self.home_abbr, self.away_abbr = "CASA", "FORA"
-        ThemeManager.instance().changed.connect(lambda _: self.update())
+        ThemeManager.instance().repaint.connect(self.update)
 
     def set_teams(self, home_abbr, home_color, away_abbr, away_color):
         self.home_abbr, self.away_abbr = home_abbr, away_abbr

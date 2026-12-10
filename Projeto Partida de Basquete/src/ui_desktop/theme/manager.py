@@ -15,6 +15,7 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 class ThemeManager(QObject):
     changed = Signal(object)  # Palette
+    repaint = Signal()        # sem argumento: conecte métodos ligados (ex.: widget.update)
 
     _instance: "ThemeManager | None" = None
 
@@ -52,6 +53,7 @@ class ThemeManager(QObject):
             app.setFont(font)
             app.setStyleSheet(build_qss(self.palette))
         self.changed.emit(self.palette)
+        self.repaint.emit()
 
 
 def palette() -> Palette:

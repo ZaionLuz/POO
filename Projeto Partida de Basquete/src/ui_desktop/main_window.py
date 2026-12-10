@@ -79,7 +79,7 @@ class MainWindow(QMainWindow):
 
         self.pages = {}
         self._factories = self._page_factories()
-        ThemeManager.instance().changed.connect(lambda _: self._refresh_nav_icons())
+        ThemeManager.instance().repaint.connect(self._refresh_nav_icons)
         QShortcut(QKeySequence("F11"), self, activated=self.toggle_fullscreen)
         QShortcut(QKeySequence("Esc"), self, activated=self._escape)
 

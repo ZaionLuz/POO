@@ -24,7 +24,7 @@ class MenuBackground(QWidget):
         self._timer.timeout.connect(self._tick)
         self._timer.start(40)
         self._logo = QSvgRenderer(str(ASSETS / "ball.svg"))
-        ThemeManager.instance().changed.connect(lambda _: self.update())
+        ThemeManager.instance().repaint.connect(self.update)
 
     def _tick(self):
         if self.isVisible():

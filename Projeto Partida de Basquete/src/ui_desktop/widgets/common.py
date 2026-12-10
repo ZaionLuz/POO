@@ -122,7 +122,7 @@ class IconButton(QPushButton):
         self._anim = QPropertyAnimation(self, b"lift", self)
         self._anim.setDuration(140)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
-        ThemeManager.instance().changed.connect(lambda _: self._refresh_icon())
+        ThemeManager.instance().repaint.connect(self._refresh_icon)
         self._refresh_icon()
 
     def set_icon_name(self, name: str) -> None:

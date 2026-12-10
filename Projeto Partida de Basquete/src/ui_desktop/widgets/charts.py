@@ -27,7 +27,7 @@ class LineChart(QWidget):
         self._anim = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=700)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._set_reveal)
-        ThemeManager.instance().changed.connect(lambda _: self.update())
+        ThemeManager.instance().repaint.connect(self.update)
 
     def _set_reveal(self, v) -> None:
         self._reveal = float(v)
@@ -132,7 +132,7 @@ class RadarChart(QWidget):
         self._from: List[float] = []
         self._k = 1.0
         self._anim.valueChanged.connect(self._step)
-        ThemeManager.instance().changed.connect(lambda _: self.update())
+        ThemeManager.instance().repaint.connect(self.update)
 
     def _step(self, v) -> None:
         self._k = float(v)
