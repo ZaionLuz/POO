@@ -131,3 +131,26 @@ def test_api_flow(client):
 
     client.post("/api/fantasy/logout", headers=h)
     assert client.get("/api/fantasy/me", headers=h).status_code == 401
+
+
+def test_api_account_endpoints(client):
+    from src.fantasy import mailer
+    r = client.post("/api/fantasy/register", json={"username": "elisa", "password": "segredo1", "email": "elisa@ex.com"})
+    h = {"Authorization": "Bearer " + r.json()["token"]}
+    assert client.patch("/api/fantasy/me", headers=h, json={"team_name": "Elisa Hoops"}).json()["user"]["team_name"] == "Elisa Hoops"
+    assert client.post("/api/fantasy/me/password", headers=h, json={"current": "errada", "new": "nova123"}).status_code == 400
+    mailer.OUTBOX.clear()
+    r = client.post("/api/fantasy/password/forgot", json={"identifier": "elisa"})
+    assert r.status_code == 200 and mailer.OUTBOX
+    token = mailer.OUTBOX[-1].get_content().split("/#/redefinir/")[1].split()[0]
+    assert client.post("/api/fantasy/password/reset", json={"token": token, "password": "nova123"}).status_code == 200
+    assert client.post("/api/fantasy/login", json={"username": "elisa", "password": "nova123"}).status_code == 200
+    assert client.get("/api/fantasy/push/key").json()["enabled"] in (True, False)
+
+
+def test_api_rate_limit(client):
+    from src.web.routes import fantasy as routes
+    routes.AUTH_LIMIT.hits.clear()
+    codes = [client.post("/api/fantasy/login", json={"username": "ninguem", "password": "x"}).status_code for _ in range(12)]
+    assert codes[0] == 401 and codes[-1] == 429
+    routes.AUTH_LIMIT.hits.clear()

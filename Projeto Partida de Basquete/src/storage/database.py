@@ -59,9 +59,26 @@ class DatabaseManager:
             expire_on_commit=False,
         )
 
-        # Criar tabelas
+        # Criar tabelas e acrescentar colunas novas em bancos antigos
         Base.metadata.create_all(bind=self.engine)
+        self._add_missing_columns()
         logger.info(f"Database initialized at {self.db_path}")
+
+    @contextmanager
+    def _add_missing_columns(self) -> None:
+        """Migração leve: ALTER TABLE ADD COLUMN para colunas que ainda não existem."""
+        from sqlalchemy import inspect, text
+        insp = inspect(self.engine)
+        with self.engine.begin() as conn:
+            for table in Base.metadata.sorted_tables:
+                if not insp.has_table(table.name):
+                    continue
+                have = {c["name"] for c in insp.get_columns(table.name)}
+                for col in table.columns:
+                    if col.name not in have and not col.primary_key:
+                        ddl = col.type.compile(dialect=self.engine.dialect)
+                        conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}'))
+                        logger.info("Coluna adicionada: %s.%s", table.name, col.name)
 
     @contextmanager
     def get_session(self) -> Generator[Session, None, None]:

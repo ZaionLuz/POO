@@ -721,6 +721,23 @@ class FantasyUser(Base):
     balance = Column(Float, default=100.0)  # patrimônio em cartoletas (C$)
     total_points = Column(Float, default=0.0)
     created_at = Column(DateTime, default=datetime.utcnow)
+    email = Column(String(120), index=True)  # opcional, para recuperar a senha
+    failed_logins = Column(Integer, default=0)
+    locked_until = Column(DateTime)
+    reset_token_hash = Column(String(64), index=True)
+    reset_expires = Column(DateTime)
+
+
+class FantasyPushSubscription(Base):
+    """Assinatura de notificações push de um aparelho."""
+    __tablename__ = "fantasy_push_subscriptions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("fantasy_users.id", ondelete="CASCADE"), nullable=False, index=True)
+    endpoint = Column(Text, nullable=False, unique=True)
+    p256dh = Column(String(200), nullable=False)
+    auth = Column(String(60), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 
 class FantasyRound(Base):

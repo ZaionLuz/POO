@@ -4,20 +4,52 @@ from __future__ import annotations
 import hmac
 import os
 import threading
+import time
+from collections import defaultdict, deque
 from typing import Dict, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.fantasy import SCORING, FantasyError, FantasyService
 from src.fantasy.rules import CAPTAIN_MULTIPLIER, START_BALANCE
+from src.fantasy.webpush import WebPush
 from src.storage.database import get_db_session
 from src.storage.models import FantasyLeague, FantasyLeagueMember, FantasyUser
 
 router = APIRouter()
 # Processar rodada mexe em muita coisa: uma de cada vez
 ROUND_LOCK = threading.Lock()
+
+
+class RateLimiter:
+    """Janela deslizante em memória por IP (barra força bruta; o bloqueio por conta fica no banco)."""
+
+    def __init__(self, limit: int, window: float):
+        self.limit, self.window = limit, window
+        self.hits: Dict[str, deque] = defaultdict(deque)
+        self.lock = threading.Lock()
+
+    def check(self, key: str) -> None:
+        now = time.monotonic()
+        with self.lock:
+            q = self.hits[key]
+            while q and now - q[0] > self.window:
+                q.popleft()
+            if len(q) >= self.limit:
+                raise HTTPException(429, "Muitas tentativas. Espere um minuto e tente de novo.")
+            q.append(now)
+            if len(self.hits) > 10_000:  # não deixa crescer sem limite
+                self.hits.clear()
+
+
+AUTH_LIMIT = RateLimiter(limit=int(os.environ.get("FANTASY_AUTH_PER_MINUTE", "10")), window=60)
+
+
+def client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for")
+    return (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?"))
 
 
 def get_session():
@@ -46,6 +78,31 @@ class RegisterIn(BaseModel):
     username: str = Field(min_length=3, max_length=30)
     password: str = Field(min_length=6, max_length=128)
     team_name: str = Field(default="", max_length=40)
+    email: Optional[str] = Field(default=None, max_length=120)
+
+
+class AccountIn(BaseModel):
+    email: Optional[str] = Field(default=None, max_length=120)
+    team_name: Optional[str] = Field(default=None, max_length=40)
+
+
+class PasswordIn(BaseModel):
+    current: str
+    new: str = Field(min_length=6, max_length=128)
+
+
+class ForgotIn(BaseModel):
+    identifier: str = Field(min_length=3, max_length=120)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    password: str = Field(min_length=6, max_length=128)
+
+
+class PushIn(BaseModel):
+    endpoint: str = Field(max_length=2000)
+    keys: Dict[str, str]
 
 
 class LoginIn(BaseModel):
@@ -78,16 +135,18 @@ def rules():
 
 
 @router.post("/register", status_code=201)
-def register(data: RegisterIn, svc: FantasyService = Depends(get_service)):
+def register(data: RegisterIn, request: Request, svc: FantasyService = Depends(get_service)):
+    AUTH_LIMIT.check("reg:" + client_ip(request))
     try:
-        user, token = svc.register(data.username, data.password, data.team_name)
+        user, token = svc.register(data.username, data.password, data.team_name, data.email)
     except FantasyError as e:
         _bad(e)
     return _auth_payload(user, token)
 
 
 @router.post("/login")
-def login(data: LoginIn, svc: FantasyService = Depends(get_service)):
+def login(data: LoginIn, request: Request, svc: FantasyService = Depends(get_service)):
+    AUTH_LIMIT.check("login:" + client_ip(request))
     try:
         user, token = svc.login(data.username, data.password)
     except FantasyError as e:
@@ -98,6 +157,67 @@ def login(data: LoginIn, svc: FantasyService = Depends(get_service)):
 @router.post("/logout")
 def logout(user: FantasyUser = Depends(current_user), svc: FantasyService = Depends(get_service)):
     svc.logout(user)
+    return {"ok": True}
+
+
+@router.patch("/me")
+def update_me(data: AccountIn, user: FantasyUser = Depends(current_user), svc: FantasyService = Depends(get_service)):
+    try:
+        svc.update_account(user, data.email, data.team_name)
+    except FantasyError as e:
+        _bad(e)
+    return svc.summary(user)
+
+
+@router.post("/me/password")
+def change_password(data: PasswordIn, user: FantasyUser = Depends(current_user),
+                    svc: FantasyService = Depends(get_service)):
+    try:
+        token = svc.change_password(user, data.current, data.new)
+    except FantasyError as e:
+        _bad(e)
+    return _auth_payload(user, token)
+
+
+@router.post("/password/forgot")
+def forgot_password(data: ForgotIn, request: Request, svc: FantasyService = Depends(get_service)):
+    AUTH_LIMIT.check("forgot:" + client_ip(request))
+    app_url = os.environ.get("APP_URL") or str(request.base_url).rstrip("/") + "/app"
+    svc.request_password_reset(data.identifier, app_url)
+    # mesma resposta sempre, para não revelar quais contas existem
+    return {"ok": True, "message": "Se a conta tiver e-mail cadastrado, enviamos um link para redefinir a senha."}
+
+
+@router.post("/password/reset")
+def reset_password(data: ResetIn, request: Request, svc: FantasyService = Depends(get_service)):
+    AUTH_LIMIT.check("reset:" + client_ip(request))
+    try:
+        user, token = svc.reset_password(data.token, data.password)
+    except FantasyError as e:
+        _bad(e)
+    return _auth_payload(user, token)
+
+
+@router.get("/push/key")
+def push_key():
+    push = WebPush()
+    return {"enabled": push.enabled, "public_key": push.public_key}
+
+
+@router.post("/push/subscribe", status_code=201)
+def push_subscribe(data: PushIn, user: FantasyUser = Depends(current_user),
+                   svc: FantasyService = Depends(get_service)):
+    try:
+        svc.subscribe_push(user, data.model_dump())
+    except FantasyError as e:
+        _bad(e)
+    return {"ok": True}
+
+
+@router.delete("/push/subscribe")
+def push_unsubscribe(endpoint: Optional[str] = None, user: FantasyUser = Depends(current_user),
+                     svc: FantasyService = Depends(get_service)):
+    svc.unsubscribe_push(user, endpoint)
     return {"ok": True}
 
 
@@ -199,10 +319,15 @@ def process_round(x_admin_key: Optional[str] = Header(default=None), svc: Fantas
     if not key or not x_admin_key or not hmac.compare_digest(key, x_admin_key):
         raise HTTPException(403, "Acesso restrito.")
     with ROUND_LOCK:
-        return svc.process_round()
+        res = svc.process_round()
+    res["notified"] = svc.notify_round_closed(res["round_id"])
+    return res
 
 
 def process_round_job() -> dict:
     """Usado pelo agendador automático (main.py)."""
     with ROUND_LOCK, get_db_session() as session:
-        return FantasyService(session).process_round()
+        svc = FantasyService(session)
+        res = svc.process_round()
+        res["notified"] = svc.notify_round_closed(res["round_id"])
+        return res

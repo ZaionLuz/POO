@@ -1,10 +1,11 @@
 """Serviço do fantasy: contas, mercado, escalação, rodadas, ligas e rankings."""
 from __future__ import annotations
 
+import os
 import re
 import secrets
 import string
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
 from sqlalchemy.orm import Session
@@ -13,15 +14,20 @@ from src.services.league_service import LeagueService
 from src.services.team_builder import build_team
 from src.storage.models import (
     FantasyLeague, FantasyLeagueMember, FantasyLineup, FantasyLineupSlot, FantasyPlayerPrice,
-    FantasyPlayerScore, FantasyRound, FantasyUser, GameLog, Player, ScheduledGame, Season, Team,
+    FantasyPlayerScore, FantasyPushSubscription, FantasyRound, FantasyUser, GameLog, Player, ScheduledGame, Season, Team,
 )
 
-from . import auth
+from . import auth, mailer
+from .webpush import WebPush
 from .rules import (
     BENCH_SLOTS, CAPTAIN_MULTIPLIER, START_BALANCE, STARTER_SLOTS, fantasy_points, initial_price, next_price,
 )
 
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.]{3,30}$")
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
+MAX_FAILED_LOGINS = 5
+LOCK_MINUTES = 15
+RESET_HOURS = 1
 
 
 class FantasyError(ValueError):
@@ -39,7 +45,19 @@ class FantasyService:
 
     # ==================== CONTAS ====================
 
-    def register(self, username: str, password: str, team_name: str) -> tuple[FantasyUser, str]:
+    def _clean_email(self, email: Optional[str], user: Optional[FantasyUser] = None) -> Optional[str]:
+        email = (email or "").strip().lower()
+        if not email:
+            return None
+        if not EMAIL_RE.match(email) or len(email) > 120:
+            raise FantasyError("E-mail inválido.")
+        other = self.session.query(FantasyUser).filter(FantasyUser.email == email).first()
+        if other and other is not user:
+            raise FantasyError("Esse e-mail já está em uso.")
+        return email
+
+    def register(self, username: str, password: str, team_name: str,
+                 email: Optional[str] = None) -> tuple[FantasyUser, str]:
         username = (username or "").strip()
         if not USERNAME_RE.match(username):
             raise FantasyError("Usuário deve ter 3-30 letras, números, _ ou .")
@@ -48,21 +66,80 @@ class FantasyService:
         team_name = (team_name or "").strip()[:40] or f"{username} FC"
         if self.session.query(FantasyUser).filter(FantasyUser.username.ilike(username)).first():
             raise FantasyError("Esse usuário já existe.")
+        email = self._clean_email(email)
         digest, salt = auth.hash_password(password)
         token, th = auth.new_token()
         user = FantasyUser(username=username, team_name=team_name, password_hash=digest, salt=salt,
-                           token_hash=th, balance=START_BALANCE)
+                           token_hash=th, balance=START_BALANCE, email=email)
         self.session.add(user)
         self.session.commit()
         return user, token
 
     def login(self, username: str, password: str) -> tuple[FantasyUser, str]:
         user = self.session.query(FantasyUser).filter(FantasyUser.username.ilike((username or "").strip())).first()
+        now = datetime.utcnow()
+        if user and user.locked_until and user.locked_until > now:
+            mins = max(1, int((user.locked_until - now).total_seconds() // 60) + 1)
+            raise FantasyError(f"Muitas tentativas. Tente de novo em {mins} min ou redefina a senha.")
         if not user or not auth.verify_password(password or "", user.password_hash, user.salt):
+            if user:
+                user.failed_logins = (user.failed_logins or 0) + 1
+                if user.failed_logins >= MAX_FAILED_LOGINS:
+                    user.locked_until, user.failed_logins = now + timedelta(minutes=LOCK_MINUTES), 0
+                self.session.commit()
             raise FantasyError("Usuário ou senha incorretos.")
+        user.failed_logins, user.locked_until = 0, None
         token, user.token_hash = auth.new_token()
         self.session.commit()
         return user, token
+
+    def update_account(self, user: FantasyUser, email: Optional[str] = None,
+                       team_name: Optional[str] = None) -> FantasyUser:
+        if email is not None:
+            user.email = self._clean_email(email, user)
+        if team_name is not None and team_name.strip():
+            user.team_name = team_name.strip()[:40]
+        self.session.commit()
+        return user
+
+    def change_password(self, user: FantasyUser, current: str, new: str) -> str:
+        if not auth.verify_password(current or "", user.password_hash, user.salt):
+            raise FantasyError("Senha atual incorreta.")
+        return self._set_password(user, new)
+
+    def _set_password(self, user: FantasyUser, new: str) -> str:
+        if len(new or "") < 6:
+            raise FantasyError("A senha precisa de pelo menos 6 caracteres.")
+        user.password_hash, user.salt = auth.hash_password(new)
+        token, user.token_hash = auth.new_token()  # derruba sessões antigas
+        user.reset_token_hash = user.reset_expires = None
+        user.failed_logins, user.locked_until = 0, None
+        self.session.commit()
+        return token
+
+    def request_password_reset(self, identifier: str, app_url: str) -> bool:
+        """Envia link de redefinição. Não revela se a conta existe."""
+        ident = (identifier or "").strip()
+        user = (self.session.query(FantasyUser).filter(FantasyUser.email == ident.lower()).first()
+                or self.session.query(FantasyUser).filter(FantasyUser.username.ilike(ident)).first())
+        if not user or not user.email:
+            return False
+        token, user.reset_token_hash = auth.new_token()
+        user.reset_expires = datetime.utcnow() + timedelta(hours=RESET_HOURS)
+        self.session.commit()
+        link = f"{app_url.rstrip('/')}/#/redefinir/{token}"
+        mailer.send_email(user.email, "Redefinir sua senha · Fantasy Basquete",
+                          f"Olá, {user.username}!\n\nPara criar uma nova senha, abra o link abaixo "
+                          f"(vale por {RESET_HOURS} hora):\n\n{link}\n\n"
+                          "Se não foi você que pediu, ignore este e-mail.")
+        return True
+
+    def reset_password(self, token: str, new: str) -> tuple[FantasyUser, str]:
+        user = self.session.query(FantasyUser).filter(
+            FantasyUser.reset_token_hash == auth.token_hash(token or "")).first()
+        if not user or not user.reset_expires or user.reset_expires < datetime.utcnow():
+            raise FantasyError("Link inválido ou expirado. Peça outro.")
+        return user, self._set_password(user, new)
 
     def logout(self, user: FantasyUser) -> None:
         user.token_hash = None
@@ -312,7 +389,7 @@ class FantasyService:
         rnd.status, rnd.closed_at = "closed", datetime.utcnow()
         self.session.commit()
         nxt = self.current_round()
-        return {"round": rnd.number, "games": len(game_ids), "scored_players": len(scores),
+        return {"round": rnd.number, "round_id": rnd.id, "games": len(game_ids), "scored_players": len(scores),
                 "next_round": nxt.number}
 
     def _score_lineup(self, lineup: FantasyLineup, scores: Dict[int, FantasyPlayerScore]) -> None:
@@ -347,6 +424,51 @@ class FantasyService:
         lineup.variation = round(variation, 2)
         user.total_points = round((user.total_points or 0) + lineup.points, 1)
         user.balance = round(user.balance + variation, 2)
+
+    # ==================== NOTIFICAÇÕES PUSH ====================
+
+    def subscribe_push(self, user: FantasyUser, sub: Dict) -> None:
+        endpoint = sub.get("endpoint", "")
+        keys = sub.get("keys") or {}
+        if not endpoint.startswith("https://") or not keys.get("p256dh") or not keys.get("auth"):
+            raise FantasyError("Assinatura de notificação inválida.")
+        row = self.session.query(FantasyPushSubscription).filter(FantasyPushSubscription.endpoint == endpoint).first()
+        if row is None:
+            row = FantasyPushSubscription(endpoint=endpoint)
+            self.session.add(row)
+        row.user_id, row.p256dh, row.auth = user.id, keys["p256dh"], keys["auth"]
+        self.session.commit()
+
+    def unsubscribe_push(self, user: FantasyUser, endpoint: Optional[str] = None) -> None:
+        q = self.session.query(FantasyPushSubscription).filter(FantasyPushSubscription.user_id == user.id)
+        if endpoint:
+            q = q.filter(FantasyPushSubscription.endpoint == endpoint)
+        q.delete()
+        self.session.commit()
+
+    def notify_round_closed(self, round_id: int, push: Optional[WebPush] = None) -> int:
+        """Avisa cada aparelho inscrito: pontos da rodada e mercado aberto. Retorna nº de envios."""
+        push = push or WebPush()
+        if not push.enabled:
+            return 0
+        rnd = self.session.get(FantasyRound, round_id)
+        nxt = self.current_round()
+        label, nxt_label = self.round_label(rnd), self.round_label(nxt)
+        lineups = {lu.user_id: lu for lu in self.session.query(FantasyLineup).filter(FantasyLineup.round_id == round_id)}
+        sent = 0
+        for sub in self.session.query(FantasyPushSubscription).all():
+            lu = lineups.get(sub.user_id)
+            body = (f"Você fez {lu.points:.1f} pts".replace(".", ",") + (f" e o patrimônio variou {lu.variation:+.2f}".replace(".", ",")
+                    if lu.variation else "") + f". {nxt_label}: mercado aberto!") if lu else \
+                   f"{nxt_label}: mercado aberto. Escale seu time!"
+            status = push.send({"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}},
+                               {"title": f"{label} encerrada", "body": body, "url": "/app/#/rodada"})
+            if status in (404, 410):  # aparelho desinscrito
+                self.session.delete(sub)
+            elif 200 <= status < 300:
+                sent += 1
+        self.session.commit()
+        return sent
 
     # ==================== LIGAS E RANKINGS ====================
 
@@ -416,7 +538,7 @@ class FantasyService:
         ranking = self.ranking(limit=10_000)
         me = next(r for r in ranking if r["user_id"] == user.id)
         return {
-            "user": {"id": user.id, "username": user.username, "team_name": user.team_name,
+            "user": {"id": user.id, "username": user.username, "team_name": user.team_name, "email": user.email,
                      "balance": round(user.balance, 2), "total_points": round(user.total_points or 0, 1)},
             "position": me["position"], "players": len(ranking),
             "round": {"id": rnd.id, "number": rnd.number, "label": self.round_label(rnd), "status": rnd.status,
