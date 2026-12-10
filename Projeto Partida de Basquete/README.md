@@ -29,6 +29,56 @@
 
 **Stack:** Python · FastAPI · SQLAlchemy · PySide6 · Textual · JavaScript (PWA) · Docker
 
+## Sumário
+
+[Como funciona](#como-funciona) · [Fantasy](#fantasy) · [Instalação](#instalação) · [Como rodar](#como-rodar) · [App desktop](#app-desktop) · [Testes](#testes) · [Estrutura](#estrutura)
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    M[Motor de simulação<br/>jogada a jogada] --> DB[(SQLite / PostgreSQL)]
+    DB --> D[App desktop<br/>PySide6]
+    DB --> T[Terminal<br/>Textual]
+    DB --> API[API FastAPI]
+    API --> W[Dashboard web]
+    API --> F[Fantasy<br/>mercado · rodadas · ligas]
+    F --> PWA[App mobile PWA<br/>+ Capacitor]
+```
+
+Cada posse é decidida pelos atributos dos jogadores: quem arremessa, de onde, a chance de converter, rebote, falta, turnover. Uma partida simulada fica perto dos números reais da NBA:
+
+| Média por time | Simulador | NBA |
+|---|---|---|
+| Pontos | ~111 | ~114 |
+| Arremessos de quadra | ~47% | ~47% |
+| Bolas de 3 | ~35% | ~36% |
+| Rebotes | ~44 | ~44 |
+| Assistências | ~26 | ~27 |
+
+O projeto começou como trabalho de **Programação Orientada a Objetos** (IFCE): o modelo do jogo usa herança, polimorfismo, composição e encapsulamento.
+
+## Fantasy
+
+1. Crie uma conta e ganhe **C$ 100** para montar o time.
+2. Escale **5 titulares** (armador, ala-armador, ala, ala-pivô e pivô) e até 3 reservas, que entram se um titular não jogar. Escolha um **capitão**, que pontua 1,5×.
+3. A rodada é simulada e cada jogador pontua pelo que fez em quadra:
+
+| Ação | Pontos |
+|---|---|
+| Ponto marcado | +1 |
+| Rebote | +1,2 |
+| Assistência | +1,5 |
+| Roubo / Toco | +3 |
+| Bola de 3 | +0,5 |
+| Duplo-duplo / Triplo-duplo | +2 / +3 |
+| Turnover | −1 |
+
+4. Os preços sobem ou caem conforme o desempenho, e seu patrimônio acompanha.
+5. Dispute o ranking geral ou crie **ligas privadas** com código de convite para os amigos.
+
+Regras completas, API e deploy em [docs/FANTASY.md](docs/FANTASY.md).
+
 ## Instalação
 
 Requer Python 3.10+.
