@@ -35,6 +35,7 @@ class BuiltTeam:
     coach: Tecnico
     player_ids: Dict[str, int] = field(default_factory=dict)  # nome do Jogador -> Player.id
     positions: Dict[str, str] = field(default_factory=dict)   # nome -> PG/SG/SF/PF/C
+    injured: List[str] = field(default_factory=list)          # fora por lesão (temporada)
 
     @property
     def players(self) -> List[Jogador]:
@@ -76,7 +77,10 @@ def _pick_starters(players: List[Player]) -> List[Player]:
 def build_team(session: Session, team: Team | int) -> BuiltTeam:
     if isinstance(team, int):
         team = session.get(Team, team)
-    players = session.query(Player).filter(Player.team_id == team.id).all()
+    all_players = session.query(Player).filter(Player.team_id == team.id).all()
+    players = [p for p in all_players if not (p.is_injured and (p.injury_weeks_remaining or 0) > 0)]
+    if len(players) < 5:  # nunca deixa o time sem cinco em quadra
+        players = all_players
     coach_db = session.query(Coach).filter(Coach.team_id == team.id).first()
 
     tecnico = Tecnico(f"{team.city} {team.name}")
@@ -93,6 +97,7 @@ def build_team(session: Session, team: Team | int) -> BuiltTeam:
     built = BuiltTeam(team.id, f"{team.city} {team.name}", team.abbreviation,
                       team.primary_color or "#E67E22", team.secondary_color or "#FFFFFF", tecnico)
 
+    built.injured = [p.full_name for p in all_players if p not in players]
     ordered = _pick_starters(players)
     ordered += [p for p in sorted(players, key=lambda p: p.overall or 0, reverse=True) if p not in ordered]
     used_numbers, used_names = set(), set()

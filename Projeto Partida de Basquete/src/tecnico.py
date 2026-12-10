@@ -337,17 +337,15 @@ class Tecnico:
         pesos = [max(1, 100 - i * 15) for i in range(len(candidatos))]
         return random.choices(candidatos, weights=pesos)[0]
 
-    def escolher_passador(self) -> Optional[Jogador]:
-        """Escolhe quem vai passar (geralmente armador)."""
-        armadores = [j for j in self._titulares if j.posicao == Posicao.ARMADOR and j.pode_jogar]
-        if armadores:
-            return max(armadores, key=lambda j: j.get_habilidade_efetiva(Atributo.PASSE))
-
-        # Fallback: melhor passador em quadra
-        candidatos = [j for j in self._titulares if j.pode_jogar]
-        if candidatos:
-            return max(candidatos, key=lambda j: j.get_habilidade_efetiva(Atributo.PASSE))
-        return None
+    def escolher_passador(self, excluir: Optional[Jogador] = None) -> Optional[Jogador]:
+        """Escolhe quem dá o passe: sorteio ponderado pela visão de jogo (armadores pesam mais)."""
+        candidatos = [j for j in self._titulares if j.pode_jogar and j is not excluir]
+        if not candidatos:
+            return None
+        bonus = {Posicao.ARMADOR: 1.3, Posicao.ALA: 1.0, Posicao.PIVO: 0.8}
+        pesos = [max(1.0, j.get_habilidade_efetiva(Atributo.PASSE)) ** 1.5 * bonus.get(j.posicao, 1.0)
+                 for j in candidatos]
+        return random.choices(candidatos, weights=pesos)[0]
 
     def escolher_reboteiro(self, ofensivo: bool = False) -> Optional[Jogador]:
         """Escolhe quem disputa rebote."""

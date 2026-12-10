@@ -202,12 +202,12 @@ class Jogador(ABC):
         self._lesionado = True
         self._tempo_lesao = gravidade
         self._status = StatusJogador.LESIONADO
-        if self._status == StatusJogador.QUADRA:
-            self._status = StatusJogador.BANCO
 
     def curar(self) -> None:
         self._lesionado = False
         self._tempo_lesao = 0
+        if self._status == StatusJogador.LESIONADO:
+            self._status = StatusJogador.BANCO
 
     def processar_fim_quarto(self) -> None:
         if self._tempo_lesao > 0:

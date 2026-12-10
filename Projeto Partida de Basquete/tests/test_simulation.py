@@ -80,3 +80,36 @@ def test_simulation_engine_respects_quarter_length():
     result = engine.simulate_game(make_team("A"), make_team("B"))
     assert result.home_score + result.away_score < 150
     assert result.winner in ("A", "B")
+
+
+def test_injuries_take_player_off_court():
+    random.seed(3)
+    home, away = make_team("Casa"), make_team("Fora")
+    eng = PlayByPlayEngine(home, away, quarter_length=12, injury_rate=200)
+    eng.simulate_game()
+    assert eng.injuries
+    names = {i["player"] for i in eng.injuries}
+    # Lesionado com mais de um quarto fora não pode estar em quadra no fim
+    long_out = {i["player"] for i in eng.injuries if i["quarters"] >= 99}
+    on_court = {j.nome for j in home.titulares + away.titulares}
+    assert not (long_out & on_court)
+    assert any(p.get("injury") for p in eng.plays)
+    assert names
+
+
+def test_injuries_can_be_disabled():
+    random.seed(3)
+    eng = PlayByPlayEngine(make_team("Casa"), make_team("Fora"), enable_injuries=False, injury_rate=200)
+    eng.simulate_game()
+    assert eng.injuries == []
+
+
+def test_assists_are_spread_across_positions():
+    random.seed(5)
+    eng = PlayByPlayEngine(make_team("Casa"), make_team("Fora"))
+    res = eng.simulate_game()
+    players = res["stats"]["home"]["players"] + res["stats"]["away"]["players"]
+    total = sum(p["ast"] for p in players)
+    non_guard = sum(p["ast"] for p in players if p["position"] != "Armador")
+    assert total > 20
+    assert non_guard / total > 0.25

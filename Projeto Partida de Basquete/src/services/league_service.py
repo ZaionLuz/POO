@@ -5,7 +5,7 @@ from typing import Callable, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from src.storage.models import Game, GameModeEnum, ScheduledGame, Season, Team, TeamSeasonStats
+from src.storage.models import Game, GameModeEnum, Player, ScheduledGame, Season, Team, TeamSeasonStats
 
 from .game_service import GameService, GameSettings
 
@@ -48,6 +48,8 @@ class LeagueService:
                 .order_by(Season.id.desc()).first())
 
     def create_season(self, year: int = 2026, double_round: bool = True) -> Season:
+        self.session.query(Player).update({Player.is_injured: False, Player.injury_type: None,
+                                           Player.injury_weeks_remaining: 0})
         for s in self.session.query(Season).filter(Season.is_active.is_(True)):
             s.is_active = False
         teams = self.session.query(Team).filter(Team.is_active.is_(True)).order_by(Team.id).all()

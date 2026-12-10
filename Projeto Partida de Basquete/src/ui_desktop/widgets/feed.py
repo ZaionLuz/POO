@@ -13,6 +13,8 @@ from .icons import pixmap
 def classify(play: dict) -> tuple[str, str, bool]:
     """Retorna (ícone, rótulo, destaque)."""
     st = play.get("shot_type")
+    if play.get("injury"):
+        return "circle-alert", "LESÃO", True
     if play.get("blocked"):
         return "shield", "TOCO", True
     if play.get("made"):

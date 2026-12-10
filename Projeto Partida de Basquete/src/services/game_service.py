@@ -1,6 +1,7 @@
 """Partidas: simulação ao vivo (passo a passo) e persistência no banco."""
 from __future__ import annotations
 
+import random
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -9,7 +10,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from src.simulation.play_by_play import PlayByPlayEngine
-from src.storage.models import Game, GameLog, GameModeEnum
+from src.storage.models import Game, GameLog, GameModeEnum, Player
 from src.storage.repository import TeamSeasonStatsRepository
 
 from .team_builder import BuiltTeam, build_team
@@ -37,6 +38,7 @@ class LiveGame:
             self.home.coach, self.away.coach,
             home_court=self.settings.home_court_advantage,
             quarter_length=self.settings.quarter_length,
+            enable_injuries=self.settings.enable_injuries,
         )
 
     # ---- delegação ----
@@ -195,7 +197,29 @@ class GameService:
                     plus_minus=p["plus_minus"], started=p["name"] in starters,
                 ))
 
+        if season_id is not None:
+            self._update_injuries(live, res.get("injuries", []))
         if season_id is not None and not is_playoffs:
             TeamSeasonStatsRepository(self.session).update_from_game(season_id, game)
         self.session.commit()
         return game
+
+    # Jogos de ausência por gravidade (quartos fora na partida -> jogos fora na temporada)
+    GAMES_OUT = {1: (0, 0), 2: (1, 2), 3: (2, 5), 99: (6, 15)}
+
+    def _update_injuries(self, live: LiveGame, injuries: List[dict]) -> None:
+        """Lesões da partida passam a valer na temporada; quem já estava fora cumpre um jogo."""
+        team_ids = (live.home.team_id, live.away.team_id)
+        for p in self.session.query(Player).filter(Player.team_id.in_(team_ids), Player.is_injured.is_(True)):
+            p.injury_weeks_remaining = max(0, (p.injury_weeks_remaining or 0) - 1)
+            if p.injury_weeks_remaining == 0:
+                p.is_injured, p.injury_type = False, None
+        for inj in injuries:
+            built = live.home if inj["home"] else live.away
+            pid = built.player_ids.get(inj["player"])
+            lo, hi = self.GAMES_OUT.get(inj["quarters"], (0, 0))
+            games = random.randint(lo, hi)
+            if pid is None or games == 0:
+                continue
+            p = self.session.get(Player, pid)
+            p.is_injured, p.injury_type, p.injury_weeks_remaining = True, inj["label"], games

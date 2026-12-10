@@ -70,7 +70,7 @@ def roster_rows(session: Session, team_id: int) -> List[Dict]:
     )
     for p in session.query(Player).filter(Player.team_id == team_id).order_by(Player.overall.desc()):
         rows.append({
-            "id": p.id, "num": p.jersey_number, "name": p.full_name, "pos": pos(p),
+            "id": p.id, "num": p.jersey_number, "name": p.full_name + (f"  (lesão: {p.injury_weeks_remaining} j)" if p.is_injured else ""), "pos": pos(p),
             "ovr": p.overall or 0, "pot": p.potential or 0, "age": p.age,
             "height": f"{(p.height_cm or 0) / 100:.2f} m", "height_cm": p.height_cm,
             "sh3": p.shooting_3, "sh2": p.shooting_2, "pas": p.passing, "drb": p.ball_handling,

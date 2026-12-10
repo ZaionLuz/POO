@@ -169,11 +169,22 @@ class PlayByPlayEngine:
         },
     }
 
+    # Probabilidade de a cesta ser assistida por tipo de jogada (NBA: ~60% das cestas)
+    ASSIST_CHANCE = {
+        PlayType.PICK_AND_ROLL: 0.65, PlayType.HALF_COURT: 0.6, PlayType.SPOT_UP: 0.9,
+        PlayType.CUT: 0.9, PlayType.HANDOFF: 0.75, PlayType.TRANSITION: 0.5,
+        PlayType.POST_UP: 0.35, PlayType.ISO: 0.05, PlayType.OFF_SCREEN: 0.9,
+    }
+
     def __init__(self, home_coach: Tecnico, away_coach: Tecnico,
                  home_court: bool = True, callbacks: Optional[Dict[str, Callable]] = None,
-                 quarter_length: int = 12, overtime_length: int = 5):
+                 quarter_length: int = 12, overtime_length: int = 5,
+                 enable_injuries: bool = True, injury_rate: float = 1.0):
         self.quarter_seconds = max(1, int(quarter_length)) * 60
         self.overtime_seconds = max(1, int(overtime_length)) * 60
+        self.enable_injuries = enable_injuries
+        self.injury_rate = injury_rate
+        self.injuries: List[Dict[str, Any]] = []
         self._started = False
         self._finished = False
         self._result: Optional[dict] = None
@@ -299,7 +310,11 @@ class PlayByPlayEngine:
                 else:
                     j.recuperar_fadiga(2)
 
+        injury = self._check_injuries(result)
         play = self._play_to_dict(result, offense_home)
+        if injury:
+            play["injury"] = injury
+            play["description"] += f" — {injury['player']} se lesionou ({injury['label']})."
         self.plays.append(play)
         self._emit("play", play)
 
@@ -375,6 +390,7 @@ class PlayByPlayEngine:
             "momentum_summary": self.momentum.get_momentum_summary(),
             "play_by_play": self._get_play_by_play_summary(),
             "plays": list(self.plays),
+            "injuries": list(self.injuries),
         }
         self._emit("game_end", self._result)
 
@@ -422,7 +438,7 @@ class PlayByPlayEngine:
 
         # Escolher jogadores
         shooter = offense.escolher_arremessador()
-        passer = offense.escolher_passador()
+        passer = offense.escolher_passador(excluir=shooter)
         defender = defense.escolher_defensor(shooter) if shooter else None
 
         if not shooter:
@@ -726,9 +742,11 @@ class PlayByPlayEngine:
             elif outcome.points == 2:
                 shooter.registrar_arremesso_2(True)
             # Assistência
-            if passer and passer != shooter and play_type in (PlayType.PICK_AND_ROLL, PlayType.HALF_COURT,
-                                                               PlayType.SPOT_UP, PlayType.CUT, PlayType.HANDOFF):
-                if random.random() < 0.7:  # 70% chance de assist
+            ast_chance = self.ASSIST_CHANCE.get(play_type, 0.0)
+            if outcome.points == 3:
+                ast_chance = min(0.95, ast_chance + 0.2)
+            if passer and passer is not shooter and ast_chance:
+                if random.random() < ast_chance:
                     passer.registrar_assistencia()
                     assist_id = passer.nome
 
@@ -1001,6 +1019,37 @@ class PlayByPlayEngine:
             "home_player": home_c.nome,
             "away_player": away_c.nome
         })
+
+    INJURY_TYPES = [  # (descrição, quartos fora, peso)
+        ("tornozelo torcido", 1, 40), ("cãibra", 1, 25), ("dor no joelho", 2, 15),
+        ("lesão muscular", 3, 12), ("lesão grave", 99, 3),
+    ]
+
+    def _check_injuries(self, result: PossessionResult) -> Optional[Dict[str, Any]]:
+        """Pequena chance de lesão por posse, maior com fadiga alta (~1 a cada 4-5 jogos por time)."""
+        if not self.enable_injuries:
+            return None
+        for coach in (self.home, self.away):
+            for j in list(coach.titulares):
+                if not j.pode_jogar:
+                    continue
+                involved = j.nome in (result.shooter_id, result.defender_id, result.rebound_id)
+                p = 0.00005 * self.injury_rate * (1 + j.fadiga / 40) * (2.5 if involved else 1)
+                if random.random() < p:
+                    label, quarters, _ = random.choices(self.INJURY_TYPES,
+                                                        weights=[t[2] for t in self.INJURY_TYPES])[0]
+                    j.lesionar(quarters)
+                    sub = coach.auto_substituir(j)
+                    if j in coach.titulares:  # sem reserva disponível: sai mesmo assim
+                        coach.titulares.remove(j)
+                        coach.reservas.append(j)
+                    info = {"player": j.nome, "team": coach.nome, "home": coach is self.home,
+                            "label": label, "quarters": quarters,
+                            "replacement": sub.nome if sub else None}
+                    self.injuries.append(info)
+                    self._emit("injury", info)
+                    return info
+        return None
 
     def _check_auto_substitutions(self) -> None:
         """Verifica e executa substituições automáticas."""
