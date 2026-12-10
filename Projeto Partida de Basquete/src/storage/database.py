@@ -26,18 +26,19 @@ class DatabaseManager:
     def _initialize(self, echo: bool) -> None:
         """Inicializa engine e cria tabelas."""
         # SQLite com configurações otimizadas
-        self.engine = create_engine(
-            f"sqlite:///{self.db_path}",
-            echo=echo,
-            poolclass=StaticPool,
-            connect_args={
-                "check_same_thread": False,
-                "timeout": 30,
-            },
-        )
+        # Aceita caminho de arquivo SQLite ou URL completa (ex.: postgresql+psycopg://... em produção)
+        url = self.db_path if "://" in str(self.db_path) else f"sqlite:///{self.db_path}"
+        is_sqlite = url.startswith("sqlite")
+        kwargs = {"echo": echo}
+        if is_sqlite:
+            kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
+            if str(self.db_path) in (":memory:", "") or url.endswith(":memory:"):
+                kwargs["poolclass"] = StaticPool
+        else:
+            kwargs["pool_pre_ping"] = True
+        self.engine = create_engine(url, **kwargs)
 
         # Habilitar foreign keys no SQLite
-        @event.listens_for(self.engine, "connect")
         def set_sqlite_pragma(dbapi_connection, connection_record):
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
@@ -47,6 +48,9 @@ class DatabaseManager:
             cursor.execute("PRAGMA temp_store=MEMORY")
             cursor.execute("PRAGMA mmap_size=268435456")  # 256MB mmap
             cursor.close()
+
+        if is_sqlite:
+            event.listen(self.engine, "connect", set_sqlite_pragma)
 
         self.SessionLocal = sessionmaker(
             autocommit=False,

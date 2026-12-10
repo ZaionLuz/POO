@@ -6,13 +6,15 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 import uvicorn
+import asyncio
+import logging
 import os
 from pathlib import Path
 
 from src.storage.database import init_db, close_db, get_db_manager
 from src.storage.repository import RepositoryFactory
 from src.storage.models import Team, Player, Coach
-from .routes import games, teams, players, league, simulation, ui
+from .routes import games, teams, players, league, simulation, ui, fantasy
 from .templates import templates
 from src.storage.seed import seed_database as _seed
 
@@ -39,9 +41,27 @@ async def lifespan(app: FastAPI):
     # Seed database with initial data
     seed_database(db_manager)
 
+    # Fantasy: fecha rodadas sozinho a cada N minutos (ex.: FANTASY_ROUND_MINUTES=1440 = diária)
+    task = None
+    minutes = float(os.environ.get("FANTASY_ROUND_MINUTES", "0") or 0)
+    if minutes > 0:
+        task = asyncio.create_task(_round_scheduler(minutes))
+
     yield
     # Shutdown
+    if task:
+        task.cancel()
     close_db()
+
+
+async def _round_scheduler(minutes: float) -> None:
+    from starlette.concurrency import run_in_threadpool
+    while True:
+        await asyncio.sleep(minutes * 60)
+        try:
+            await run_in_threadpool(fantasy.process_round_job)
+        except Exception:  # pragma: no cover - mantém o servidor de pé
+            logging.getLogger(__name__).exception("Falha ao processar rodada do fantasy")
 
 
 app = FastAPI(
@@ -72,6 +92,12 @@ app.include_router(teams.router, prefix="/api/teams", tags=["Teams"])
 app.include_router(players.router, prefix="/api/players", tags=["Players"])
 app.include_router(league.router, prefix="/api/league", tags=["League"])
 app.include_router(simulation.router, prefix="/api/sim", tags=["Simulation"])
+app.include_router(fantasy.router, prefix="/api/fantasy", tags=["Fantasy"])
+
+# App mobile (PWA) do fantasy: abra /app no celular e "Adicionar à tela inicial"
+APP_DIR = Path(__file__).resolve().parent / "mobile"
+APP_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/app", StaticFiles(directory=str(APP_DIR), html=True), name="mobile")
 
 
 @app.get("/", response_class=HTMLResponse)
