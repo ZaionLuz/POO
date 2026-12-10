@@ -1,7 +1,7 @@
 """Gera o executável do app desktop com PyInstaller.
 
 Uso:
-    pip install -e .[package]
+    pip install -e .[desktop,package]
     python build_desktop.py            # pasta dist/BasketballSimPro (onedir, inicia mais rápido)
     python build_desktop.py --onefile  # arquivo único
     python build_desktop.py --appimage # Linux: empacota a pasta em AppImage (requer appimagetool)

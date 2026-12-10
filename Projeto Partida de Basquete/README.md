@@ -1,7 +1,14 @@
 # Basketball Simulator Pro
 
-Simulador de basquete com motor de jogada a jogada, persistência em SQLite e três interfaces:
-**app desktop (PySide6)**, **dashboard web (FastAPI)** e **terminal (Textual)**.
+Simulador de basquete com motor de jogada a jogada calibrado com médias da NBA, persistência em SQLite/PostgreSQL e:
+**app desktop (PySide6)**, **dashboard web (FastAPI)**, **terminal (Textual)** e um
+**fantasy estilo Cartola com app mobile** — veja [docs/FANTASY.md](docs/FANTASY.md).
+
+<p>
+<img src="docs/screenshots/fantasy/03_time_cheio.png" width="200">
+<img src="docs/screenshots/fantasy/06_mercado.png" width="200">
+<img src="docs/screenshots/fantasy/08_inicio.png" width="200">
+</p>
 
 ![Jogo ao vivo](docs/screenshots/jogo_ao_vivo.gif)
 
@@ -10,7 +17,7 @@ Simulador de basquete com motor de jogada a jogada, persistência em SQLite e tr
 Requer Python 3.10+.
 
 ```bash
-pip install -e .[dev]          # app + testes
+pip install -e .[desktop,dev]  # app desktop + testes (servidor apenas: pip install .[server])
 python seed_db.py              # cria o banco com 10 times (use --reset para recriar)
 ```
 
@@ -22,6 +29,7 @@ python seed_db.py              # cria o banco com 10 times (use --reset para rec
 | Web (FastAPI) | `uvicorn src.web.main:app --reload` → http://localhost:8000 |
 | Terminal (TUI) | `basketball-tui` |
 | Console clássico | `python main.py` |
+| Fantasy (app mobile) | servidor web acima → http://localhost:8000/app |
 
 `seed_db.py` aceita `--db caminho.db`, `--reset` (pede confirmação; `-y` pula) e `--seed N` para elencos reproduzíveis.
 A web funciona offline: Tailwind, Font Awesome, Chart.js, Alpine e fontes ficam em `src/web/static/vendor`.
@@ -59,7 +67,7 @@ QT_QPA_PLATFORM=offscreen python tools/screenshots.py --gif
 ## Executável (PyInstaller)
 
 ```bash
-pip install -e .[package]
+pip install -e .[desktop,package]
 python build_desktop.py              # dist/BasketballSimPro/ (pasta, abre mais rápido)
 python build_desktop.py --onefile    # arquivo único
 python build_desktop.py --appimage   # Linux, requer appimagetool
@@ -90,7 +98,8 @@ src/
   storage/                       SQLAlchemy, repositórios, seed
   services/                      montagem de times, partidas e liga
   ui_desktop/                    app PySide6 (views, widgets, viewmodels, theme, assets)
-  web/                           FastAPI + templates
+  fantasy/                       fantasy: regras, mercado, rodadas, ligas
+  web/                           FastAPI + templates + mobile/ (PWA do fantasy)
   tui/                           Textual
 tests/                           pytest
 tools/                           screenshots e geração de sons

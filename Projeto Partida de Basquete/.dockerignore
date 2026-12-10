@@ -1,0 +1,10 @@
+build/
+dist/
+docs/
+tests/
+tools/
+**/__pycache__/
+*.db
+*.db-*
+.git
+src/ui_desktop/
