@@ -1,0 +1,8 @@
+{
+  "appId": "br.com.fantasybasquete.app",
+  "appName": "Fantasy Basquete",
+  "webDir": "www",
+  "backgroundColor": "#12121F",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}
