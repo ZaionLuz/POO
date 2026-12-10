@@ -61,7 +61,7 @@ def build(onefile: bool) -> Path:
         "--collect-submodules", "src",
         "--hidden-import", "PySide6.QtSvg",
         "--hidden-import", "PySide6.QtMultimedia",
-        "--exclude-module", "pygame", "--exclude-module", "textual",
+        "--exclude-module", "textual",
         "--exclude-module", "tkinter", "--exclude-module", "PySide6.QtWebEngineCore",
         "--exclude-module", "PySide6.QtWebEngineWidgets", "--exclude-module", "PySide6.Qt3DCore",
     ]

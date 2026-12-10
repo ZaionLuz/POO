@@ -53,10 +53,6 @@ dev = [
     "pre-commit>=3.6",
 ]
 # App desktop principal usa PySide6 (dependência obrigatória).
-# O antigo protótipo em PyGame (src/desktop) continua disponível neste extra.
-legacy-pygame = [
-    "pygame>=2.5; python_version < '3.15'",
-]
 package = [
     "pyinstaller>=6.3",
 ]

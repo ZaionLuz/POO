@@ -250,6 +250,9 @@ class LiveGameView(Page):
                 self.ctx.sound.play("crowd")
         elif play.get("blocked"):
             self.ctx.sound.play("crowd")
+        if play.get("injury"):
+            self.ctx.sound.play("whistle")
+            self._render_lineups()
         self._render_box()
         if self.side.currentIndex() == 1:
             self._render_lineups()
