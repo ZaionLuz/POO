@@ -36,16 +36,18 @@ function toast(msg, error = false) {
   toast.t = setTimeout(() => ($toast.hidden = true), 2600);
 }
 
+const API_BASE = (window.FANTASY_API || localStorage.getItem("fb_api") || "").replace(/\/$/, "");
+
 async function api(path, { method = "GET", body } = {}) {
   const headers = { "Content-Type": "application/json" };
   if (state.token) headers.Authorization = "Bearer " + state.token;
   let res;
   try {
-    res = await fetch("/api/fantasy" + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(API_BASE + "/api/fantasy" + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   } catch {
     throw new Error("Sem conexão com o servidor.");
   }
-  if (res.status === 401 && path !== "/login") {
+  if (res.status === 401 && path !== "/login" && !path.startsWith("/password")) {
     logout(false);
     throw new Error("Sessão expirada. Entre novamente.");
   }
@@ -112,13 +114,13 @@ function removePlayer(slot) {
 // ---------- roteamento ----------
 const routes = {
   inicio: viewHome, time: viewTeam, mercado: viewMarket, ligas: viewLeagues, liga: viewLeague,
-  ranking: viewRanking, rodada: viewLastRound, regras: viewRules, entrar: viewAuth,
+  ranking: viewRanking, rodada: viewLastRound, regras: viewRules, entrar: viewAuth, conta: viewAccount, redefinir: viewReset,
 };
 
 async function render() {
   closeSheet();
   const [name, arg] = (location.hash.replace(/^#\/?/, "") || "inicio").split("/");
-  if (!state.token && name !== "entrar") { location.hash = "#/entrar"; return; }
+  if (!state.token && name !== "entrar" && name !== "redefinir") { location.hash = "#/entrar"; return; }
   $tabbar.hidden = !state.token;
   for (const a of $tabbar.querySelectorAll("a")) a.classList.toggle("on", a.dataset.tab === name || (name === "liga" && a.dataset.tab === "ligas"));
   const view = routes[name] || viewHome;
@@ -157,11 +159,15 @@ function viewAuth() {
           <button data-m="register" class="${mode === "register" ? "on" : ""}">Criar conta</button></div>
         <form id="f" class="page" style="gap:12px">
           <div class="field"><label for="u">Usuário</label><input class="input" id="u" autocomplete="username" autocapitalize="none" required minlength="3" maxlength="30"></div>
-          ${mode === "register" ? `<div class="field"><label for="t">Nome do seu time</label><input class="input" id="t" maxlength="40" placeholder="Ex.: Cestinhas FC"></div>` : ""}
+          ${mode === "register" ? `<div class="field"><label for="t">Nome do seu time</label><input class="input" id="t" maxlength="40" placeholder="Ex.: Cestinhas FC"></div>
+            <div class="field"><label for="e">E-mail <span class="faint">(opcional, para recuperar a senha)</span></label><input class="input" id="e" type="email" autocomplete="email" maxlength="120"></div>` : ""}
           <div class="field"><label for="p">Senha</label><input class="input" id="p" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" required minlength="6"></div>
           <button class="btn block" type="submit">${mode === "login" ? "Entrar" : "Criar conta e ganhar C$ 100"}</button>
+          ${mode === "login" ? `<button type="button" class="btn ghost small" id="forgot">Esqueci a senha</button>` : ""}
         </form>
       </div>`;
+    const fg = $app.querySelector("#forgot");
+    if (fg) fg.onclick = forgotSheet;
     $app.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { mode = b.dataset.m; draw(); }));
     $app.querySelector("#f").onsubmit = async (e) => {
       e.preventDefault();
@@ -169,7 +175,11 @@ function viewAuth() {
       btn.disabled = true;
       try {
         const body = { username: $app.querySelector("#u").value.trim(), password: $app.querySelector("#p").value };
-        if (mode === "register") body.team_name = $app.querySelector("#t").value.trim();
+        if (mode === "register") {
+          body.team_name = $app.querySelector("#t").value.trim();
+          const email = $app.querySelector("#e").value.trim();
+          if (email) body.email = email;
+        }
         const r = await api(mode === "login" ? "/login" : "/register", { method: "POST", body });
         state.token = r.token;
         localStorage.setItem("fb_token", r.token);
@@ -190,7 +200,7 @@ async function viewHome() {
       <div class="row between">
         <div class="grow"><div class="muted small">Olá, ${esc(me.user.username)}</div><h1 class="ellipsis">${esc(me.user.team_name)}</h1></div>
         <a class="icon-btn" href="#/regras" aria-label="Regras">${icon("info")}</a>
-        <button class="icon-btn" id="out" aria-label="Sair">${icon("logout")}</button>
+        <a class="icon-btn" href="#/conta" aria-label="Minha conta">${icon("user")}</a>
       </div>
       <div class="card hero">
         <div class="muted small">Patrimônio</div>
@@ -210,7 +220,6 @@ async function viewHome() {
       </div>
       ${last ? `<a class="card row between" href="#/rodada"><div><div class="muted small">${esc(last.label)}</div><h2>${last.points != null ? pts(last.points) + " pts" : "Você não escalou"}</h2></div><span class="muted">Detalhes ›</span></a>` : ""}
     </div>`;
-  $app.querySelector("#out").onclick = () => logout();
 }
 
 async function viewTeam() {
@@ -493,3 +502,115 @@ async function viewRules() {
 // ---------- início ----------
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 render();
+
+// ---------- conta, senha e notificações ----------
+function forgotSheet() {
+  openSheet(`<h2>Recuperar senha</h2>
+    <form id="f" class="page" style="gap:12px;padding:0">
+      <div class="field"><label for="i">Usuário ou e-mail</label><input class="input" id="i" autocapitalize="none" required minlength="3"></div>
+      <button class="btn block" type="submit">Enviar link</button>
+      <div class="small muted">O link chega no e-mail cadastrado e vale por 1 hora.</div>
+    </form>`);
+  $sheet.querySelector("#f").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api("/password/forgot", { method: "POST", body: { identifier: $sheet.querySelector("#i").value.trim() } });
+      closeSheet(); toast(r.message);
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+function viewReset(token) {
+  $tabbar.hidden = true;
+  $app.innerHTML = `
+    <div class="page auth">
+      <h1>Nova senha</h1>
+      <form id="f" class="page" style="gap:12px;padding:0">
+        <div class="field"><label for="p">Nova senha</label><input class="input" id="p" type="password" autocomplete="new-password" required minlength="6"></div>
+        <button class="btn block" type="submit">Salvar e entrar</button>
+      </form>
+    </div>`;
+  $app.querySelector("#f").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api("/password/reset", { method: "POST", body: { token, password: $app.querySelector("#p").value } });
+      state.token = r.token; localStorage.setItem("fb_token", r.token);
+      toast("Senha alterada."); location.hash = "#/inicio";
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+async function pushSubscription() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+
+function urlB64ToBytes(b64) {
+  const s = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+
+async function enablePush() {
+  const key = await api("/push/key");
+  if (!key.enabled) throw new Error("O servidor ainda não tem notificações configuradas.");
+  if ((await Notification.requestPermission()) !== "granted") throw new Error("Permissão de notificação negada.");
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToBytes(key.public_key) });
+  await api("/push/subscribe", { method: "POST", body: sub.toJSON() });
+}
+
+async function disablePush() {
+  const sub = await pushSubscription();
+  if (!sub) return;
+  await api("/push/subscribe?endpoint=" + encodeURIComponent(sub.endpoint), { method: "DELETE" });
+  await sub.unsubscribe();
+}
+
+async function viewAccount() {
+  const me = await ensureMe();
+  const sub = await pushSubscription().catch(() => null);
+  $app.innerHTML = `
+    <div class="page">
+      <div class="row"><a class="icon-btn" href="#/inicio" aria-label="Voltar">${icon("back")}</a><h1>Minha conta</h1></div>
+      <form id="acc" class="card page" style="gap:12px">
+        <div class="muted small">Usuário: <b>${esc(me.user.username)}</b></div>
+        <div class="field"><label for="t">Nome do time</label><input class="input" id="t" maxlength="40" value="${esc(me.user.team_name)}"></div>
+        <div class="field"><label for="e">E-mail</label><input class="input" id="e" type="email" maxlength="120" value="${esc(me.user.email || "")}" placeholder="para recuperar a senha"></div>
+        <button class="btn block" type="submit">Salvar</button>
+      </form>
+      <div class="card row between">
+        <div><h2>Notificações</h2><div class="small muted">Aviso quando a rodada fechar.</div></div>
+        <button class="btn small ${sub ? "ghost" : ""}" id="push" ${pushSupported() ? "" : "disabled"}>${!pushSupported() ? "Indisponível" : sub ? "Desativar" : "Ativar"}</button>
+      </div>
+      <form id="pw" class="card page" style="gap:12px">
+        <h2>Trocar senha</h2>
+        <div class="field"><label for="c">Senha atual</label><input class="input" id="c" type="password" autocomplete="current-password" required></div>
+        <div class="field"><label for="n">Nova senha</label><input class="input" id="n" type="password" autocomplete="new-password" required minlength="6"></div>
+        <button class="btn block ghost" type="submit">Trocar senha</button>
+      </form>
+      <button class="btn block ghost" id="out">${icon("logout")} Sair</button>
+    </div>`;
+  $app.querySelector("#acc").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("/me", { method: "PATCH", body: { team_name: $app.querySelector("#t").value.trim(), email: $app.querySelector("#e").value.trim() } });
+      toast("Dados salvos.");
+    } catch (err) { toast(err.message, true); }
+  };
+  $app.querySelector("#pw").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api("/me/password", { method: "POST", body: { current: $app.querySelector("#c").value, new: $app.querySelector("#n").value } });
+      state.token = r.token; localStorage.setItem("fb_token", r.token);
+      e.target.reset(); toast("Senha alterada.");
+    } catch (err) { toast(err.message, true); }
+  };
+  $app.querySelector("#push").onclick = async () => {
+    try { if (sub) { await disablePush(); toast("Notificações desativadas."); } else { await enablePush(); toast("Notificações ativadas."); } viewAccount(); }
+    catch (err) { toast(err.message, true); }
+  };
+  $app.querySelector("#out").onclick = () => logout();
+}

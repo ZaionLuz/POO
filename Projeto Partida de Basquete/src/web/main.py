@@ -74,8 +74,8 @@ app = FastAPI(
 # CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()],
+    allow_credentials=False,  # autenticação por token Bearer, sem cookies
     allow_methods=["*"],
     allow_headers=["*"],
 )
