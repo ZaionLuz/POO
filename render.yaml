@@ -1,4 +1,4 @@
-# Demo online no Render (plano grátis): https://render.com/deploy?repo=https://github.com/ZaionLuz/POO
+# Demo online no Render (plano grátis): https://render.com/deploy?repo=https://github.com/ZaionLuz/ProjetoCartolaNBA
 services:
   - type: web
     name: fantasy-basquete

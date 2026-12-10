@@ -1,6 +1,6 @@
 # Basketball Simulator Pro
 
-[![Testes](https://github.com/ZaionLuz/POO/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ZaionLuz/POO/actions/workflows/tests.yml)
+[![Testes](https://github.com/ZaionLuz/ProjetoCartolaNBA/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ZaionLuz/ProjetoCartolaNBA/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 
