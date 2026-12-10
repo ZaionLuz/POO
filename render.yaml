@@ -1,0 +1,16 @@
+# Demo online no Render (plano grátis): https://render.com/deploy?repo=https://github.com/ZaionLuz/POO
+services:
+  - type: web
+    name: fantasy-basquete
+    runtime: docker
+    plan: free
+    rootDir: Projeto Partida de Basquete
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /app/
+    envVars:
+      - key: FANTASY_ROUND_MINUTES
+        value: "30"          # demo: uma rodada nova a cada 30 min
+      - key: FANTASY_ADMIN_KEY
+        generateValue: true
+      - key: BASKETBALL_WEB_DB
+        value: /tmp/basketball_web.db   # plano grátis não tem disco: os dados reiniciam a cada deploy

@@ -1,16 +1,33 @@
 # Basketball Simulator Pro
 
-Simulador de basquete com motor de jogada a jogada calibrado com médias da NBA, persistência em SQLite/PostgreSQL e:
-**app desktop (PySide6)**, **dashboard web (FastAPI)**, **terminal (Textual)** e um
-**fantasy estilo Cartola com app mobile** — veja [docs/FANTASY.md](docs/FANTASY.md).
+[![Testes](https://github.com/ZaionLuz/POO/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/ZaionLuz/POO/actions/workflows/tests.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 
-<p>
-<img src="docs/screenshots/fantasy/03_time_cheio.png" width="200">
-<img src="docs/screenshots/fantasy/06_mercado.png" width="200">
-<img src="docs/screenshots/fantasy/08_inicio.png" width="200">
-</p>
+**Fantasy de basquete estilo Cartola + simulador de partidas jogada a jogada.**
+
+> 🏀 **Demo online:** https://fantasy-basquete.onrender.com/app — crie uma conta, escale 5 jogadores e acompanhe as rodadas (uma nova a cada 30 min).
+> No celular, use "Adicionar à tela inicial" para instalar como app.
 
 ![Jogo ao vivo](docs/screenshots/jogo_ao_vivo.gif)
+
+<p>
+<img src="docs/screenshots/fantasy/08_inicio.png" width="190">
+<img src="docs/screenshots/fantasy/03_time_cheio.png" width="190">
+<img src="docs/screenshots/fantasy/06_mercado.png" width="190">
+<img src="docs/screenshots/fantasy/11_ranking.png" width="190">
+</p>
+
+## Destaques
+
+- **Motor de simulação** jogada a jogada calibrado com médias reais da NBA (posses, arremessos, rebotes, faltas, rotação, lesões).
+- **Fantasy** com mercado que valoriza/desvaloriza, escalação com capitão, rodadas, ligas privadas entre amigos e ranking — detalhes em [docs/FANTASY.md](docs/FANTASY.md).
+- **App mobile (PWA)** instalável, funciona offline e recebe notificações push; projeto **Capacitor** para Android/iOS em `mobile-app/`.
+- **App desktop (PySide6)** com jogo ao vivo animado, box score, shot chart, temporada e playoffs.
+- **Backend FastAPI** com SQLite ou PostgreSQL, autenticação segura (PBKDF2, bloqueio de login, recuperação de senha por e-mail), Docker e deploy no Render.
+- **86 testes automatizados** (pytest + pytest-qt) rodando no GitHub Actions.
+
+**Stack:** Python · FastAPI · SQLAlchemy · PySide6 · Textual · JavaScript (PWA) · Docker
 
 ## Instalação
 
