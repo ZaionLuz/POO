@@ -95,7 +95,9 @@ class SimulationEngine:
 
         # Criar engine play-by-play
         self.current_game = PlayByPlayEngine(
-            home_coach, away_coach, home_court, game_callbacks
+            home_coach, away_coach, home_court and self.config.home_court_advantage,
+            game_callbacks, quarter_length=self.config.quarter_length,
+            overtime_length=self.config.overtime_length,
         )
 
         # Simular

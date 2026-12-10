@@ -171,6 +171,16 @@ class Jogador(ABC):
             and self._stats_jogo.faltas_pessoais < 5
         )
 
+    @property
+    def disponivel(self) -> bool:
+        """Pode entrar em quadra (reserva descansado, sem lesão, sem estourar faltas)."""
+        return (
+            not self._lesionado
+            and self._fadiga < 70
+            and self._stats_jogo.faltas_pessoais < 5
+            and self._status != StatusJogador.EXPULSO
+        )
+
     def entrar_quadra(self) -> bool:
         if self._lesionado or self._fadiga >= 95:
             return False

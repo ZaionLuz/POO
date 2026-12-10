@@ -236,7 +236,7 @@ class Tecnico:
             raise ValueError("Jogador que sai não é titular")
         if entra not in self._reservas:
             raise ValueError("Jogador que entra não é reserva")
-        if not entra.pode_jogar:
+        if not entra.disponivel:
             raise ValueError("Jogador reserva não pode jogar (lesionado/fadiga/faltas)")
 
         # Processar
@@ -269,13 +269,13 @@ class Tecnico:
 
         # Buscar reserva da mesma posição
         for reserva in self._reservas:
-            if reserva.posicao == jogador_cansado.posicao and reserva.pode_jogar:
+            if reserva.posicao == jogador_cansado.posicao and reserva.disponivel:
                 self.substituir(jogador_cansado, reserva)
                 return reserva
 
         # Buscar qualquer reserva apta
         for reserva in self._reservas:
-            if reserva.pode_jogar:
+            if reserva.disponivel:
                 self.substituir(jogador_cansado, reserva)
                 return reserva
 

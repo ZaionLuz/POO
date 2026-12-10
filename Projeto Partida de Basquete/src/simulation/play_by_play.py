@@ -170,7 +170,16 @@ class PlayByPlayEngine:
     }
 
     def __init__(self, home_coach: Tecnico, away_coach: Tecnico,
-                 home_court: bool = True, callbacks: Optional[Dict[str, Callable]] = None):
+                 home_court: bool = True, callbacks: Optional[Dict[str, Callable]] = None,
+                 quarter_length: int = 12, overtime_length: int = 5):
+        self.quarter_seconds = max(1, int(quarter_length)) * 60
+        self.overtime_seconds = max(1, int(overtime_length)) * 60
+        self._started = False
+        self._finished = False
+        self._result: Optional[dict] = None
+        self._quarter_scores: List[Dict[str, int]] = []
+        self._quarter_base = (0, 0)
+        self.plays: List[Dict[str, Any]] = []
         self.home = home_coach
         self.away = away_coach
         self.home_court = home_court
@@ -203,43 +212,157 @@ class PlayByPlayEngine:
         if event_type in self.callbacks:
             self.callbacks[event_type](data)
 
-    def simulate_game(self) -> dict:
-        """Simula partida completa."""
+    # ==================== API PASSO A PASSO ====================
+
+    @property
+    def is_finished(self) -> bool:
+        return self._finished
+
+    @property
+    def result(self) -> Optional[dict]:
+        return self._result
+
+    def start(self) -> None:
+        """Inicia a partida (salto inicial e 1º quarto). Idempotente."""
+        if self._started:
+            return
+        self._started = True
         self._emit("game_start", {"home": self.home.nome, "away": self.away.nome})
-
-        # Tip-off
         self._tipoff()
+        self._begin_period(1)
 
-        # 4 quartos
-        for quarter in range(1, 5):
-            self.state.quarter = quarter
-            self.state.time_remaining = 720
+    def _begin_period(self, quarter: int) -> None:
+        self.state.quarter = quarter
+        self.state.time_remaining = self.quarter_seconds if quarter <= 4 else self.overtime_seconds
+        self.state.shot_clock = 24.0
+        self._quarter_base = (self.state.home_score, self.state.away_score)
+        if quarter <= 4:
             self._emit("quarter_start", {"quarter": quarter})
+        else:
+            for j in self.home.todos_jogadores + self.away.todos_jogadores:
+                j.recuperar_fadiga(10)
+            self._emit("overtime_start", {"overtime": quarter - 4})
 
-            self._simulate_quarter()
-
-            # Processar fim de quarto
+    def _end_period(self) -> None:
+        q = self.state.quarter
+        self._quarter_scores.append({
+            "quarter": q,
+            "home": self.state.home_score - self._quarter_base[0],
+            "away": self.state.away_score - self._quarter_base[1],
+        })
+        if q <= 4:
             self.home.processar_fim_quarto()
             self.away.processar_fim_quarto()
             self.momentum.end_quarter(self.state.time_remaining)
-            self._emit("quarter_end", {"quarter": quarter, "score": self._get_score()})
+            self._emit("quarter_end", {"quarter": q, "score": self._get_score()})
+        else:
+            self._emit("overtime_end", {"score": self._get_score()})
 
-        # Verificar prorrogação
-        while self.state.home_score == self.state.away_score:
-            self._simulate_overtime()
+        if q >= 4 and self.state.home_score != self.state.away_score:
+            self._finish()
+        else:
+            self._begin_period(q + 1)
 
-        # Finalizar
+    def step(self) -> Optional[Dict[str, Any]]:
+        """Simula uma posse de bola e retorna um dicionário descrevendo a jogada.
+
+        Retorna None quando a partida já terminou.
+        """
+        if self._finished:
+            return None
+        self.start()
+
+        self._check_auto_substitutions()
+        play_type = self._choose_play_type()
+        offense_home = self.state.home_possession
+        result = self._simulate_possession(play_type)
+
+        self.state.time_remaining = max(0.0, self.state.time_remaining - result.time_elapsed)
+        self.state.shot_clock = 24.0
+        self.state.total_plays += 1
+        if offense_home:
+            self.state.home_possessions += 1
+        else:
+            self.state.away_possessions += 1
+        if result.rebound_type != "offensive":
+            self.state.home_possession = not self.state.home_possession
+
+        # Minutos, +/- e descanso do banco
+        diff = result.points_scored if offense_home else -result.points_scored
+        for coach, sign in ((self.home, 1), (self.away, -1)):
+            on_court = set(id(j) for j in coach.titulares)
+            for j in coach.todos_jogadores:
+                if id(j) in on_court:
+                    j.adicionar_minutos(result.time_elapsed / 60)
+                    if diff:
+                        j.ajustar_plus_minus(diff * sign)
+                else:
+                    j.recuperar_fadiga(2)
+
+        play = self._play_to_dict(result, offense_home)
+        self.plays.append(play)
+        self._emit("play", play)
+
+        if self.state.time_remaining <= 0:
+            self._end_period()
+        return play
+
+    def _play_to_dict(self, r: PossessionResult, offense_home: bool) -> Dict[str, Any]:
+        outcome = r.shot_outcome
+        hm = self.momentum.home_momentum.value
+        am = self.momentum.away_momentum.value
+        return {
+            "index": len(self.plays),
+            "quarter": self.state.quarter,
+            "clock": self._format_time(self.state.time_remaining),
+            "time_remaining": round(self.state.time_remaining, 1),
+            "home_score": self.state.home_score,
+            "away_score": self.state.away_score,
+            "offense_home": offense_home,
+            "play_type": r.play_type.value,
+            "shooter": r.shooter_name if r.shooter_id else None,
+            "defender": r.defender_id,
+            "assist": r.assist_id,
+            "shot_type": r.shot_type.value if r.shot_type else None,
+            "made": bool(outcome.made) if outcome else False,
+            "blocked": bool(outcome and outcome.result == ShotResult.BLOCKED),
+            "points": r.points_scored,
+            "x": round(outcome.x_coord, 2) if outcome else None,
+            "y": round(outcome.y_coord, 2) if outcome else None,
+            "rebound": r.rebound_id,
+            "rebound_type": r.rebound_type,
+            "description": r.description,
+            "momentum": round(max(-1.0, min(1.0, (hm - am) / 2)), 3),
+        }
+
+    def simulate_to_end_of_quarter(self) -> List[Dict[str, Any]]:
+        """Simula até o fim do período atual."""
+        plays = []
+        q = self.state.quarter if self._started else 1
+        while not self._finished:
+            plays.append(self.step())
+            if self.state.quarter != q:
+                break
+        return plays
+
+    def simulate_game(self) -> dict:
+        """Simula partida completa."""
+        self.start()
+        while not self._finished:
+            self.step()
+        return self._result
+
+    def _finish(self) -> None:
+        self._finished = True
         winner = self.home if self.state.home_score > self.state.away_score else self.away
         loser = self.away if winner == self.home else self.home
-
         winner.registrar_vitoria()
         loser.registrar_derrota()
 
-        # MVP
         all_players = self.home.todos_jogadores + self.away.todos_jogadores
-        mvp = max(all_players, key=lambda p: p.stats.pontos)
+        mvp = max(all_players, key=lambda p: (p.stats.pontos, p.stats.rebotes + p.stats.assistencias))
 
-        result = {
+        self._result = {
             "home_score": self.state.home_score,
             "away_score": self.state.away_score,
             "winner": winner.nome,
@@ -249,53 +372,40 @@ class PlayByPlayEngine:
             "stats": self._get_final_stats(),
             "momentum_summary": self.momentum.get_momentum_summary(),
             "play_by_play": self._get_play_by_play_summary(),
+            "plays": list(self.plays),
         }
+        self._emit("game_end", self._result)
 
-        self._emit("game_end", result)
-        return result
+    # ==================== AÇÕES DO TÉCNICO ====================
 
-    def _simulate_quarter(self) -> None:
-        """Simula um quarto completo."""
-        while self.state.time_remaining > 0:
-            # Verificar substituições automáticas
-            self._check_auto_substitutions()
+    def call_timeout(self, home: bool) -> bool:
+        """Pede tempo: recupera fadiga dos titulares e esfria a corrida adversária."""
+        coach = self.home if home else self.away
+        attr = "home_timeouts" if home else "away_timeouts"
+        if getattr(self.state, attr) <= 0 or self._finished:
+            return False
+        setattr(self.state, attr, getattr(self.state, attr) - 1)
+        coach.solicitar_tempo()
+        for j in coach.titulares:
+            j.recuperar_fadiga(8)
+        self.momentum.record_timeout(coach.nome, home, self.state.time_remaining)
+        self._emit("timeout", {"home": home, "remaining": getattr(self.state, attr)})
+        return True
 
-            # Escolher tipo de jogada
-            play_type = self._choose_play_type()
-
-            # Simular posse
-            result = self._simulate_possession(play_type)
-
-            # Atualizar estado
-            self.state.time_remaining -= result.time_elapsed
-            self.state.shot_clock = 24.0
-            self.state.total_plays += 1
-
-            if self.state.home_possession:
-                self.state.home_possessions += 1
-            else:
-                self.state.away_possessions += 1
-
-            # Trocar posse (exceto em rebote ofensivo)
-            if result.rebound_type != "offensive":
-                self.state.home_possession = not self.state.home_possession
-
-            # Verificar fim de quarto
-            if self.state.time_remaining <= 0:
-                break
-
-    def _simulate_overtime(self) -> None:
-        """Simula prorrogação (5 min)."""
-        self.state.quarter += 1
-        self.state.time_remaining = 300
-        self._emit("overtime_start", {"overtime": self.state.quarter - 4})
-
-        # Reset parcial de fadiga
-        for j in self.home.todos_jogadores + self.away.todos_jogadores:
-            j.recuperar_fadiga(10)
-
-        self._simulate_quarter()
-        self._emit("overtime_end", {"score": self._get_score()})
+    def substitute(self, home: bool, player_out: str, player_in: str) -> bool:
+        """Substituição manual por nome de jogador."""
+        coach = self.home if home else self.away
+        sai = self._find_player_by_id(coach, player_out)
+        entra = self._find_player_by_id(coach, player_in)
+        if not sai or not entra:
+            return False
+        try:
+            ok = coach.substituir(sai, entra)
+        except ValueError:
+            return False
+        if ok:
+            self._emit("substitution", {"home": home, "out": player_out, "in": player_in})
+        return bool(ok)
 
     def _simulate_possession(self, play_type: PlayType) -> PossessionResult:
         """Simula uma posse de bola completa."""
@@ -542,8 +652,6 @@ class PlayByPlayEngine:
                 shooter.registrar_arremesso_3(True)
             elif outcome.points == 2:
                 shooter.registrar_arremesso_2(True)
-            shooter.adicionar_minutos(time_elapsed / 60)
-
             # Assistência
             if passer and passer != shooter and play_type in (PlayType.PICK_AND_ROLL, PlayType.HALF_COURT,
                                                                PlayType.SPOT_UP, PlayType.CUT, PlayType.HANDOFF):
@@ -560,7 +668,6 @@ class PlayByPlayEngine:
                     shooter.registrar_arremesso_3(False)
                 else:
                     shooter.registrar_arremesso_2(False)
-            shooter.adicionar_minutos(time_elapsed / 60)
 
             # Bloqueio
             if outcome.result == ShotResult.BLOCKED and defender:
@@ -756,8 +863,7 @@ class PlayByPlayEngine:
         return {"home": self.state.home_score, "away": self.state.away_score}
 
     def _get_quarter_scores(self) -> list:
-        # TODO: implementar tracking por quarto
-        return []
+        return list(self._quarter_scores)
 
     def _get_final_stats(self) -> dict:
         return {
