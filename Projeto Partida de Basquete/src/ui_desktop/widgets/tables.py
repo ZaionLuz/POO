@@ -110,6 +110,7 @@ class DataTable(QTableView):
         hh = self.horizontalHeader()
         hh.setHighlightSections(False)
         hh.setSortIndicatorShown(sortable)
+        hh.setSortIndicator(-1, Qt.AscendingOrder)  # mantém a ordem original até o usuário clicar
         for i, c in enumerate(columns):
             if c.stretch:
                 hh.setSectionResizeMode(i, QHeaderView.Stretch)

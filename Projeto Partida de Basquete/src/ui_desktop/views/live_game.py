@@ -99,24 +99,29 @@ class LiveGameView(Page):
         self.play_btn = IconButton("Jogar", "play", "Primary")
         self.play_btn.setMinimumWidth(116)
         self.play_btn.clicked.connect(lambda: self.ctl.set_running(not self.ctl.running))
-        self.step_btn = IconButton("Próxima jogada", "skip-forward")
+        self.step_btn = IconButton("Próxima", "skip-forward")
         self.step_btn.clicked.connect(self.ctl.next_play)
-        self.speed = Segmented(["1x", "2x", "4x", "Instantâneo"], ctx.settings.get("game/default_speed"))
+        self.speed = Segmented(["1x", "2x", "4x", "Máx"], ctx.settings.get("game/default_speed"))
         self.speed.changed.connect(self.ctl.set_speed)
-        self.q_btn = IconButton("Simular quarto", "chevrons-right")
+        self.q_btn = IconButton("Quarto", "chevrons-right")
         self.q_btn.clicked.connect(self.ctl.sim_quarter)
-        self.g_btn = IconButton("Simular jogo", "fast-forward")
+        self.g_btn = IconButton("Jogo", "fast-forward")
         self.g_btn.clicked.connect(self.ctl.sim_game)
-        self.to_home = IconButton("Tempo casa", "hand")
-        self.to_away = IconButton("Tempo fora", "hand")
+        self.to_home = IconButton("Tempo", "hand")
+        self.to_away = IconButton("Tempo", "hand")
         self.to_home.clicked.connect(lambda: self.ctl.timeout(True))
         self.to_away.clicked.connect(lambda: self.ctl.timeout(False))
-        self.box_btn = IconButton("Ver box score", "chart-bar", "Primary")
+        self.box_btn = IconButton("Box score", "chart-bar", "Primary")
         self.box_btn.clicked.connect(lambda: self.nav.go("boxscore", game_id=self.game_id))
         self.box_btn.hide()
         self.exit_btn = IconButton("Sair", "x", "Ghost")
         self.exit_btn.clicked.connect(self._exit)
-        for w in (self.play_btn, self.step_btn, label("VELOCIDADE", "Overline"), self.speed, self.q_btn, self.g_btn):
+        self.step_btn.setToolTip("Simular só a próxima posse")
+        self.q_btn.setToolTip("Simular até o fim do quarto")
+        self.g_btn.setToolTip("Simular até o fim do jogo")
+        for b in self.speed.buttons:
+            b.setMinimumWidth(46)
+        for w in (self.play_btn, self.step_btn, self.speed, self.q_btn, self.g_btn):
             h.addWidget(w)
         h.addStretch(1)
         for w in (self.to_away, self.to_home, self.box_btn, self.exit_btn):
@@ -210,6 +215,8 @@ class LiveGameView(Page):
             combo.blockSignals(False)
         self.snapshot = snap
         self._render_lineups()
+        self.to_home.setText(f"Tempo {h['abbr']}")
+        self.to_away.setText(f"Tempo {a['abbr']}")
         self.ctx.sound.play("whistle")
         self.feed.add_play({"kind": "period", "quarter": 1, "clock": snap["clock"],
                             "_text": f"Bola ao alto! {h['abbr'] if snap['home_possession'] else a['abbr']} ganha a posse.",

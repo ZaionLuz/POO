@@ -98,6 +98,7 @@ class LeagueService:
                                is_playoffs=playoffs, playoff_round=sg.stage if playoffs else None)
         sg.game_db_id = game.id
         self.session.commit()
+        self.session.refresh(sg)
         if playoffs:
             self._advance_playoffs(self.session.get(Season, sg.season_id))
         return game
@@ -192,8 +193,9 @@ class LeagueService:
                                                "wins": {sg.home_team_id: 0, sg.away_team_id: 0},
                                                "winner": None, "games": []})
             s["games"].append(sg)
-            if sg.game and s["winner"] is None:
-                w = sg.game.winner_id
+            game = self.session.get(Game, sg.game_db_id) if sg.game_db_id else None
+            if game and s["winner"] is None:
+                w = game.winner_id
                 s["wins"][w] = s["wins"].get(w, 0) + 1
                 if s["wins"][w] >= need:
                     s["winner"] = w

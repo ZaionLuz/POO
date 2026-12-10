@@ -331,6 +331,8 @@ class PlayByPlayEngine:
             "y": round(outcome.y_coord, 2) if outcome else None,
             "rebound": r.rebound_id,
             "rebound_type": r.rebound_type,
+            "turnover": r.turnover_type or None,
+            "foul": r.foul_type or None,
             "description": r.description,
             "momentum": round(max(-1.0, min(1.0, (hm - am) / 2)), 3),
         }
@@ -426,6 +428,13 @@ class PlayByPlayEngine:
         if not shooter:
             return self._empty_possession(play_type, time_elapsed)
 
+        # Turnover (com chance de roubo do defensor)
+        handler = passer if (passer and random.random() < 0.45) else shooter
+        if play_type != PlayType.PUTBACK:
+            tov = self._try_turnover(handler, defense, is_home, play_type, time_elapsed)
+            if tov is not None:
+                return tov
+
         # Adicionar fadiga
         shooter.adicionar_fadiga(random.randint(1, 3))
         if defender:
@@ -436,6 +445,11 @@ class PlayByPlayEngine:
 
         if shot_type == ShotType.FREE_THROW:
             return self._simulate_free_throws(shooter, offense, defense, time_elapsed)
+
+        # Falta no arremesso: 2 ou 3 lances livres
+        foul_chance = 0.16 if shot_type in (ShotType.LAYUP, ShotType.DUNK) else 0.06
+        if defender and random.random() < foul_chance:
+            return self._shooting_foul(shooter, defender, offense, defense, shot_type, play_type, time_elapsed, is_home)
 
         # Simular arremesso
         shooter_attrs = self._get_player_attrs(shooter)
@@ -460,6 +474,10 @@ class PlayByPlayEngine:
                 if putback_shooter:
                     putback_result = self._simulate_putback(putback_shooter, defense, is_home)
                     if putback_result.made:
+                        putback_shooter.registrar_arremesso_2(True)
+                    else:
+                        putback_shooter.registrar_arremesso_2(False)
+                    if putback_result.made:
                         result.points_scored += putback_result.points
                         result.shot_outcome = putback_result
                         self._add_score(putback_result.points, is_home)
@@ -478,6 +496,61 @@ class PlayByPlayEngine:
             )
 
         return result
+
+    def _shooting_foul(self, shooter: Jogador, defender: Jogador, offense: Tecnico, defense: Tecnico,
+                       shot_type: ShotType, play_type: PlayType, time_elapsed: float,
+                       is_home: bool) -> PossessionResult:
+        defender.adicionar_falta()
+        if is_home:
+            self.state.away_fouls += 1
+        else:
+            self.state.home_fouls += 1
+        n = 3 if shot_type == ShotType.THREE_POINT else 2
+        made = 0
+        last = None
+        for _ in range(n):
+            last = self._simulate_free_throws(shooter, offense, defense, 0)
+            made += last.points_scored
+        team = "Casa" if is_home else "Fora"
+        desc = (f"Q{self.state.quarter} {self._format_time(self.state.time_remaining)} {team} - "
+                f"Falta de {defender.nome}: {shooter.nome} converte {made}/{n} lances livres")
+        last.play_type = play_type
+        last.defender_id, last.defender_name = defender.nome, defender.nome
+        last.points_scored = made
+        last.foul_type = "shooting"
+        last.time_elapsed = time_elapsed
+        last.description = desc
+        last.shot_outcome.made = made > 0
+        last.shot_outcome.points = made
+        return last
+
+    def _try_turnover(self, handler: Jogador, defense: Tecnico, is_home: bool,
+                      play_type: PlayType, time_elapsed: float) -> Optional[PossessionResult]:
+        """~13% das posses terminam em erro; parte delas é roubo de bola."""
+        defender = defense.escolher_defensor(handler)
+        manejo = handler.get_habilidade_efetiva(Atributo.MANEJO)
+        roubo = defender.get_habilidade_efetiva(Atributo.ROUBO) if defender else 50
+        chance = max(0.06, min(0.22, 0.13 + (roubo - manejo) / 400))
+        if random.random() >= chance:
+            return None
+        handler.registrar_turnover()
+        steal = defender is not None and random.random() < 0.55
+        offense = self.home if is_home else self.away
+        self.momentum.record_turnover(handler.nome, offense.nome, is_home, self.state.time_remaining)
+        if steal:
+            defender.registrar_roubo()
+            self.momentum.record_defensive_play(defender.nome, defense.nome, "steal", not is_home,
+                                                self.state.time_remaining)
+        team = "Casa" if is_home else "Fora"
+        desc = (f"Q{self.state.quarter} {self._format_time(self.state.time_remaining)} {team} - "
+                + (f"{defender.nome} rouba a bola de {handler.nome}!" if steal else f"Erro de {handler.nome}"))
+        return PossessionResult(
+            play_type=play_type, shooter_id=handler.nome, shooter_name=handler.nome,
+            defender_id=defender.nome if defender else None,
+            defender_name=defender.nome if defender else "N/A", shot_type=None, shot_outcome=None,
+            points_scored=0, turnover_type="steal" if steal else "error",
+            time_elapsed=min(time_elapsed, random.uniform(3, 12)), description=desc,
+        )
 
     def _choose_play_type(self) -> PlayType:
         """Escolhe tipo de jogada baseado no esquema ofensivo."""
@@ -712,7 +785,17 @@ class PlayByPlayEngine:
             # Last resort - return dummy
             return ("unknown", "defense", False)
 
-        return ReboundPhysics.simulate_rebound(shot, off_players, def_players, shooter_pos="")
+        pid, side, offensive = ReboundPhysics.simulate_rebound(shot, off_players, def_players, shooter_pos="")
+        pool = off_players if offensive else def_players
+        # quem pega o rebote: ponderado por altura e habilidade de rebote (distribuição realista)
+        attr = Atributo.REBOTE_OFENSIVO if offensive else Atributo.REBOTE_DEFENSIVO
+        weights = [max(1.0, (j.get_habilidade_efetiva(attr) - 30) * 1.0 + (j.altura - 180) * 0.8) ** 1.3 for j in pool]
+        player = random.choices(pool, weights=weights)[0]
+        if offensive:
+            player.registrar_rebote_ofensivo()
+        else:
+            player.registrar_rebote_defensivo()
+        return (player.nome, side, offensive)
 
     def _simulate_putback(self, shooter: Jogador, defense: Tecnico, is_home: bool) -> ShotOutcome:
         """Simula tentativa de putback."""
@@ -885,6 +968,7 @@ class PlayByPlayEngine:
             "position": j.posicao.value,
             "pts": s.pontos,
             "reb": s.rebotes,
+            "oreb": s.rebotes_ofensivos,
             "ast": s.assistencias,
             "stl": s.roubos,
             "blk": s.tocos,

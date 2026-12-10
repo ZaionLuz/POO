@@ -130,6 +130,9 @@ class GameService:
 
         home_box = res["stats"]["home"]["players"]
         away_box = res["stats"]["away"]["players"]
+        for built, box in ((live.home, home_box), (live.away, away_box)):
+            for p in box:
+                p["position"] = built.positions.get(p["name"], p["position"])
 
         def team_totals(box: List[dict]) -> Dict[str, Any]:
             fgm = sum(int(p["fg"].split("/")[0]) for p in box)
@@ -187,7 +190,7 @@ class GameService:
                 self.session.add(GameLog(
                     game_id=game.id, player_id=pid, team_id=built.team_id,
                     minutes=p["min"], fgm=fgm, fga=fga, fg3m=tpm, fg3a=tpa, ftm=ftm, fta=fta,
-                    points=p["pts"], defensive_rebounds=p["reb"], assists=p["ast"],
+                    points=p["pts"], offensive_rebounds=p.get("oreb", 0), defensive_rebounds=p["reb"] - p.get("oreb", 0), assists=p["ast"],
                     steals=p["stl"], blocks=p["blk"], turnovers=p["to"], personal_fouls=p["pf"],
                     plus_minus=p["plus_minus"], started=p["name"] in starters,
                 ))
